@@ -2,7 +2,7 @@
 
 ## Purpose
 
-定义边界审批单的受控 Agent 增强方式，覆盖模型与提示词版本、工具边界、上下文与成本控制、熔断降级和状态分层，确保 Agent 只补充证据而不替代判定内核。
+定义边界审批单的受控 Agent 增强方式，覆盖运行时隔离、模型与提示词版本、工具边界、上下文与成本控制、熔断降级和状态分层，确保 Agent 只补充证据而不替代判定内核。
 
 ## ADDED Requirements
 
@@ -20,75 +20,33 @@ Agent SHALL 仅对基线结论为 `MANUAL_REVIEW` 的审批单运行；当 Agent
 - **WHEN** 配置关闭 Agent 增强并提交边界单
 - **THEN** 系统按基线结论返回，调用次数为零
 
-### Requirement: 工具白名单与只读隔离
+### Requirement: 审批 Agent 运行时隔离
 
-Agent 可调用的工具 SHALL 限定为供应商查询、历史发票查询、预算余额查询与制度文本检索；系统 MUST 拒绝白名单外或写入类调用，并记录原因码 `AGENT_SECURITY_REJECTED`，且 MUST NOT 修改业务数据。
+审批 Agent 运行时 SHALL 与通用聊天实现解耦；审批链路 MUST NOT 直接依赖通用聊天实现的会话、团队或编排机制，MUST NOT 复用或修改通用聊天模块。通用聊天关闭、替换或不可用时，审批基线判定与受控 Agent 控制循环 MUST 保持原契约。
 
-#### Scenario: 拒绝越权工具
+#### Scenario: 通用聊天不可用不影响审批
 
-- **WHEN** Agent 尝试调用白名单外的工具或写入接口
-- **THEN** 调用被拒绝，Trace 记录 `AGENT_SECURITY_REJECTED`
+- **WHEN** 通用聊天实现被禁用、替换或不可用
+- **THEN** 审批基线判定与受控 Agent 控制循环仍按原契约运行
 
-#### Scenario: 只读副作用检查
+#### Scenario: 审批链路依赖检查
 
-- **WHEN** 完成一次 Agent 增强
-- **THEN** 业务数据与预算余额保持不变
+- **WHEN** 检查审批 Agent 运行时依赖
+- **THEN** 审批链路不直接依赖通用聊天实现，也不复用其会话、团队或编排机制
 
-### Requirement: 受控循环与动作协议
+### Requirement: Provider 可替换性
 
-Agent SHALL 每轮仅执行一个动作，Observation SHALL 经规范化与截断后回注；达到步数上限 SHALL 终止并记录 `AGENT_STEP_LIMIT_REACHED`，重复动作模式 SHALL 终止并记录 `AGENT_LOOP_DETECTED`。
+模型访问 SHALL 通过稳定 Provider 契约；替换具体 Provider、模型 SDK 或 Adapter MUST NOT 改变 Agent 动作协议、工具契约、Trace 事件与评测口径，主备切换对控制内核 SHALL 透明。
 
-#### Scenario: 达到步数上限
+#### Scenario: 替换 Provider 保持契约
 
-- **WHEN** Agent 在未得出结论前用尽允许步数
-- **THEN** 循环终止，原因码包含 `AGENT_STEP_LIMIT_REACHED`
+- **WHEN** 使用备用 Provider 或替换模型 Adapter 执行相同动作序列
+- **THEN** 控制循环、Trace 事件与评测口径保持一致
 
-#### Scenario: 重复动作
+#### Scenario: Fake Provider 契约测试
 
-- **WHEN** Agent 连续请求相同动作与参数且未产生新信息
-- **THEN** 循环终止，原因码包含 `AGENT_LOOP_DETECTED`
-
-### Requirement: 结构化输出与判定隔离
-
-Agent 输出 SHALL 通过预定义 Schema 校验（建议结论、理由与证据引用）；校验失败 SHALL 记录 `AGENT_OUTPUT_INVALID` 并降级；Agent 结论 MUST NOT 覆盖基线判定或直接产生 `AUTO_APPROVE`。
-
-#### Scenario: 输出不合规
-
-- **WHEN** Agent 返回缺少证据引用或结构非法的输出
-- **THEN** 系统记录 `AGENT_OUTPUT_INVALID` 并保留基线结论
-
-#### Scenario: Agent 建议不改变基线
-
-- **WHEN** Agent 给出与基线不同的建议
-- **THEN** 最终结论仍按判定规则记录，Agent 建议单独展示
-
-### Requirement: 预算、超时与终止
-
-系统 SHALL 为 Agent 运行设置步数、时长、Token 与成本预算；任一预算耗尽 SHALL 终止并记录 `AGENT_BUDGET_EXHAUSTED` 或 `AGENT_TIMEOUT`，终止原因 SHALL 在结果与 Trace 中可见。
-
-#### Scenario: 预算耗尽
-
-- **WHEN** Agent 运行消耗达到成本预算上限
-- **THEN** 运行终止，结果记录 `AGENT_BUDGET_EXHAUSTED` 与已用量
-
-#### Scenario: 超时
-
-- **WHEN** Agent 运行超过时长上限
-- **THEN** 运行终止，结果记录 `AGENT_TIMEOUT`
-
-### Requirement: 失败降级
-
-模型不可用、工具失败或输出非法时，系统 SHALL 降级为基线结论并记录对应原因码；降级结果 MUST NOT 被提升为 `AUTO_APPROVE`。
-
-#### Scenario: 模型不可用
-
-- **WHEN** 模型调用失败或未配置
-- **THEN** 返回基线结论，原因码包含 `MODEL_UNAVAILABLE` 或 `MODEL_NOT_CONFIGURED`
-
-#### Scenario: 工具失败
-
-- **WHEN** 工具调用超时或返回错误
-- **THEN** Trace 记录 `TOOL_TIMEOUT` 或 `TOOL_ERROR`，系统按基线结论降级
+- **WHEN** 使用 Fake Provider 驱动受控 Agent 运行
+- **THEN** 系统可验证动作协议、工具契约与 Trace 事件，且无需访问真实模型服务
 
 ### Requirement: 模型选型与固定主备
 
@@ -123,19 +81,19 @@ Prompt SHALL 版本化，包含必要示例与反例，并绑定回归样本；�
 - **WHEN** 修改 Prompt 内容或示例
 - **THEN** 系统生成新 Prompt 版本并要求执行绑定回归
 
-### Requirement: 上下文窗口管理
+### Requirement: 工具白名单与只读隔离
 
-候选与 Observation MUST 纳入上下文窗口预算；裁剪 SHALL 保持动作与观察配对，单项内容超窗时系统 SHALL 终止或降级，并记录对应原因。
+Agent 可调用的工具 SHALL 限定为供应商查询、历史发票查询、预算余额查询与制度文本检索；系统 MUST 拒绝白名单外或写入类调用，并记录原因码 `AGENT_SECURITY_REJECTED`，且 MUST NOT 修改业务数据。
 
-#### Scenario: 观察结果截断
+#### Scenario: 拒绝越权工具
 
-- **WHEN** 工具 Observation 超过上下文预算但可在保留关键字段后容纳
-- **THEN** 系统规范化截断后回注，并保留动作与观察的对应关系
+- **WHEN** Agent 尝试调用白名单外的工具或写入接口
+- **THEN** 调用被拒绝，Trace 记录 `AGENT_SECURITY_REJECTED`
 
-#### Scenario: 单项内容超窗
+#### Scenario: 只读副作用检查
 
-- **WHEN** 单个候选或 Observation 无法在窗口预算内容纳
-- **THEN** 系统终止或降级，并记录上下文超限原因
+- **WHEN** 完成一次 Agent 增强
+- **THEN** 业务数据与预算余额保持不变
 
 ### Requirement: 工具契约与失败模式
 
@@ -151,6 +109,20 @@ Prompt SHALL 版本化，包含必要示例与反例，并绑定回归样本；�
 - **WHEN** 工具执行超过其超时阈值
 - **THEN** 系统记录 `TOOL_TIMEOUT` 并按失败策略处理
 
+### Requirement: 受控循环与动作协议
+
+Agent SHALL 每轮仅执行一个动作，Observation SHALL 经规范化与截断后回注；达到步数上限 SHALL 终止并记录 `AGENT_STEP_LIMIT_REACHED`，重复动作模式 SHALL 终止并记录 `AGENT_LOOP_DETECTED`。
+
+#### Scenario: 达到步数上限
+
+- **WHEN** Agent 在未得出结论前用尽允许步数
+- **THEN** 循环终止，原因码包含 `AGENT_STEP_LIMIT_REACHED`
+
+#### Scenario: 重复动作
+
+- **WHEN** Agent 连续请求相同动作与参数且未产生新信息
+- **THEN** 循环终止，原因码包含 `AGENT_LOOP_DETECTED`
+
 ### Requirement: 执行权归属
 
 模型 SHALL 只输出动作意图；程序 MUST 负责意图校验、权限检查、工具执行、成本记账与观察回填，模型 MUST NOT 持有业务凭据或直接执行写操作。
@@ -164,6 +136,48 @@ Prompt SHALL 版本化，包含必要示例与反例，并绑定回归样本；�
 
 - **WHEN** 动作意图指向未授权或写入类操作
 - **THEN** 程序拒绝执行并记录安全原因码
+
+### Requirement: 结构化输出与判定隔离
+
+Agent 输出 SHALL 通过预定义 Schema 校验（建议结论、理由与证据引用）；校验失败 SHALL 记录 `AGENT_OUTPUT_INVALID` 并降级；Agent 结论 MUST NOT 覆盖基线判定或直接产生 `AUTO_APPROVE`。
+
+#### Scenario: 输出不合规
+
+- **WHEN** Agent 返回缺少证据引用或结构非法的输出
+- **THEN** 系统记录 `AGENT_OUTPUT_INVALID` 并保留基线结论
+
+#### Scenario: Agent 建议不改变基线
+
+- **WHEN** Agent 给出与基线不同的建议
+- **THEN** 最终结论仍按判定规则记录，Agent 建议单独展示
+
+### Requirement: 上下文窗口管理
+
+候选与 Observation MUST 纳入上下文窗口预算；裁剪 SHALL 保持动作与观察配对，单项内容超窗时系统 SHALL 终止或降级，并记录对应原因。
+
+#### Scenario: 观察结果截断
+
+- **WHEN** 工具 Observation 超过上下文预算但可在保留关键字段后容纳
+- **THEN** 系统规范化截断后回注，并保留动作与观察的对应关系
+
+#### Scenario: 单项内容超窗
+
+- **WHEN** 单个候选或 Observation 无法在窗口预算内容纳
+- **THEN** 系统终止或降级，并记录上下文超限原因
+
+### Requirement: 预算、超时与终止
+
+系统 SHALL 为 Agent 运行设置步数、时长、Token 与成本预算；任一预算耗尽 SHALL 终止并记录 `AGENT_BUDGET_EXHAUSTED` 或 `AGENT_TIMEOUT`，终止原因 SHALL 在结果与 Trace 中可见。
+
+#### Scenario: 预算耗尽
+
+- **WHEN** Agent 运行消耗达到成本预算上限
+- **THEN** 运行终止，结果记录 `AGENT_BUDGET_EXHAUSTED` 与已用量
+
+#### Scenario: 超时
+
+- **WHEN** Agent 运行超过时长上限
+- **THEN** 运行终止，结果记录 `AGENT_TIMEOUT`
 
 ### Requirement: 成本计量与未知用量
 
@@ -183,6 +197,20 @@ Prompt SHALL 版本化，包含必要示例与反例，并绑定回归样本；�
 
 - **WHEN** Agent 进程在调用后、结果写回前异常终止
 - **THEN** 成本账本仍计入已发生调用成本或保留其预留额
+
+### Requirement: 失败降级
+
+模型不可用、工具失败或输出非法时，系统 SHALL 降级为基线结论并记录对应原因码；降级结果 MUST NOT 被提升为 `AUTO_APPROVE`。
+
+#### Scenario: 模型不可用
+
+- **WHEN** 模型调用失败或未配置
+- **THEN** 返回基线结论，原因码包含 `MODEL_UNAVAILABLE` 或 `MODEL_NOT_CONFIGURED`
+
+#### Scenario: 工具失败
+
+- **WHEN** 工具调用超时或返回错误
+- **THEN** Trace 记录 `TOOL_TIMEOUT` 或 `TOOL_ERROR`，系统按基线结论降级
 
 ### Requirement: 熔断与连续失败保护
 
