@@ -1,0 +1,125 @@
+"""AI 只读工具注册表（FastHub ``ai_tools`` 的只读子集）。
+
+设计要点：
+- **只读**：服务器状态、定时任务、Redis 键名；不提供写入/删除/执行命令类工具
+  （FastHub 的 ``run_host_command`` / 本机终端在多租户 Web 下等于 RCE，明确不移植）；
+- **工具签名只允许模型可填的参数**：``auth`` / ``redis`` 通过闭包捕获，绝不放进函数签名，
+  否则会被当成「需要模型提供的参数」而诱发无效调用；
+- 工具内部异常**不抛给模型**，统一转成 ``{"error": ...}``，避免一次工具失败中断整轮对话；
+- 需要数据库的工具自行开短生命周期 session（与传输引擎一致），不依赖请求级 session。
+"""
+
+import inspect
+from collections.abc import Awaitable, Callable
+from dataclasses import dataclass
+from typing import Any
+
+from sqlalchemy import select
+
+from app.core.base_schema import AuthSchema
+from app.core.database import async_db_session
+from app.core.logger import logger
+from app.modules.monitor.cache.browser import RedisBrowserService
+from app.modules.monitor.server.service import ServerService
+from app.modules.task.cronjob.job.model import JobModel
+
+# 单次返回的条目上限（防止把大结果塞进上下文）
+_MAX_ENTRIES = 200
+_MAX_JOBS = 50
+_MAX_KEYS = 200
+
+
+@dataclass(frozen=True)
+class ReadonlyToolSpec:
+    """一个只读工具：名字 + 描述 + 可调用对象（供 Agno 注入）。"""
+
+    name: str
+    description: str
+    func: Callable[..., Awaitable[Any]]
+
+
+def _error(action: str, exc: BaseException) -> dict[str, Any]:
+    logger.warning(f"AI 只读工具[{action}]失败: {type(exc).__name__}: {exc}")
+    return {"error": f"{action}失败: {type(exc).__name__}: {exc}"[:300]}
+
+
+def _has_permission(auth: AuthSchema | None, permission: str) -> bool:
+    """工具必须与对应接口使用同一权限，不能只靠聊天权限绕过。"""
+    if auth is None:
+        return False
+    user = getattr(auth, "user", None)
+    if getattr(user, "is_superuser", False):
+        return True
+    return permission in (auth.permissions or [])
+
+
+def build_readonly_tools(auth: AuthSchema, redis: Any | None = None) -> list[ReadonlyToolSpec]:
+    """构造当前用户可用的只读工具列表；按接口权限逐项授权。"""
+
+    async def server_status() -> dict[str, Any]:
+        """查询服务器资源状态：CPU、内存、磁盘使用率。"""
+        try:
+            info = await ServerService.get_server_monitor_info()
+            return {
+                "cpu": info.cpu.model_dump(),
+                "memory": info.mem.model_dump(),
+                "disks": [disk.model_dump() for disk in (info.disks or [])][:10],
+            }
+        except Exception as exc:
+            return _error("查询服务器状态", exc)
+
+    async def cron_jobs(limit: int = 20) -> list[dict[str, Any]]:
+        """列出定时任务（名称、触发方式、下次执行时间、状态）。"""
+        try:
+            count = max(1, min(int(limit or 20), _MAX_JOBS))
+            async with async_db_session() as db:
+                rows = (
+                    await db.execute(
+                        select(JobModel)
+                        .where(JobModel.is_deleted.is_(False))
+                        .order_by(JobModel.id.desc())
+                        .limit(count)
+                    )
+                ).scalars().all()
+            return [
+                {
+                    "job_name": row.job_name,
+                    "trigger_type": row.trigger_type,
+                    "next_run_time": row.next_run_time,
+                    "status": row.status,
+                }
+                for row in rows
+            ]
+        except Exception as exc:
+            return [_error("列出定时任务", exc)]
+
+    async def redis_keys(pattern: str = "*", limit: int = 50) -> dict[str, Any]:
+        """按模式浏览 Redis 键名（只返回键名，不读取值）。"""
+        if redis is None:
+            return {"error": "Redis 不可用"}
+        try:
+            count = max(1, min(int(limit or 50), _MAX_KEYS))
+            page = await RedisBrowserService.scan_keys(redis, db=0, pattern=pattern or "*", count=count)
+            return {"keys": [item.key for item in page.keys][:count], "cursor": page.cursor}
+        except Exception as exc:
+            return _error("浏览 Redis 键", exc)
+
+    tools: list[ReadonlyToolSpec] = []
+    if _has_permission(auth, "module_monitor:server:query"):
+        tools.append(ReadonlyToolSpec("server_status", "查询服务器 CPU/内存/磁盘使用率", server_status))
+    if _has_permission(auth, "module_task:cronjob:job:query"):
+        tools.append(ReadonlyToolSpec("cron_jobs", "列出最近的定时任务及其状态", cron_jobs))
+    if _has_permission(auth, "module_monitor:cache:query"):
+        tools.append(ReadonlyToolSpec("redis_keys", "按模式浏览 Redis 键名（只读，不读取值）", redis_keys))
+    _assert_no_injected_params(tools)
+    return tools
+
+
+def _assert_no_injected_params(tools: list[ReadonlyToolSpec]) -> None:
+    """守卫：工具签名里不允许出现由闭包捕获的参数（否则模型会试图传它们）。"""
+    forbidden = {"auth", "self", "cls", "redis", "db"}
+    for spec in tools:
+        params = set(inspect.signature(spec.func).parameters)
+        leaked = params & forbidden
+        if leaked:
+            raise RuntimeError(f"AI 工具 {spec.name} 的签名包含闭包参数: {sorted(leaked)}")
