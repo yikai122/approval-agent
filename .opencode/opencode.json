@@ -1,0 +1,67 @@
+{
+  "$schema": "https://opencode.ai/config.json",
+  "mcp": {
+    "servers": {
+      "context7": {
+        "type": "remote",
+        "url": "https://mcp.context7.com/mcp",
+        "oauth": false
+      },
+      "playwright": {
+        "type": "local",
+        "command": ["node", "tools/mcp/node_modules/@playwright/mcp/cli.js"]
+      },
+      "sequential-thinking": {
+        "type": "local",
+        "command": [
+          "node",
+          "tools/mcp/node_modules/@modelcontextprotocol/server-sequential-thinking/dist/index.js"
+        ]
+      },
+      "memory": {
+        "type": "local",
+        "command": [
+          "node",
+          "tools/mcp/node_modules/@modelcontextprotocol/server-memory/dist/index.js"
+        ],
+        "environment": {
+          "MEMORY_FILE_PATH": ".opencode/memory.json"
+        }
+      },
+      "github": {
+        "type": "remote",
+        "url": "https://api.githubcopilot.com/mcp/"
+      },
+      "mysql": {
+        "type": "local",
+        "command": [
+          "node",
+          "tools/mcp/node_modules/@benborla29/mcp-server-mysql/dist/index.js",
+          "--stdio"
+        ],
+        "disabled": true,
+        "environment": {
+          "MYSQL_HOST": "{env:MYSQL_HOST}",
+          "MYSQL_PORT": "{env:MYSQL_PORT}",
+          "MYSQL_USER": "{env:MYSQL_USER}",
+          "MYSQL_PASS": "{env:MYSQL_PASS}",
+          "MYSQL_DB": "{env:MYSQL_DB}",
+          "ALLOW_INSERT_OPERATION": "false",
+          "ALLOW_UPDATE_OPERATION": "false",
+          "ALLOW_DELETE_OPERATION": "false"
+        }
+      },
+      "docker": {
+        "type": "local",
+        "command": [
+          "node",
+          "tools/mcp/node_modules/mcp-docker-server/dist/index.js"
+        ],
+        "disabled": true,
+        "environment": {
+          "DOCKER_HOST": "{env:DOCKER_HOST}"
+        }
+      }
+    }
+  }
+}

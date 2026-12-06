@@ -1,7 +1,7 @@
 schema: spec-driven
 
 context: |
-  本项目是企业审批审核 Agent（采购申请、费用报销），目标是可复跑、可审计的三档判定闭环。
+  本项目是企业审批审核 Agent（采购申请、费用报销），目标是可复跑、可审计的两态判定（PASS / NOT_PASS）与人工复核闭环。
   文档使用中文；保留 OpenSpec 原生标题与 SHALL/MUST 等关键字。
   行为契约只维护在 openspec/specs/ 与 openspec/changes/<name>/specs/ 中，不维护独立需求正文。
   数据只用 Apache OFBiz（Apache-2.0）表结构与演示种子、公开制度文本、本地合成审批单；不抓取网站，不绕过任何防护。

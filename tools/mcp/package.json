@@ -1,0 +1,14 @@
+{
+  "name": "approval-agent-mcp",
+  "version": "0.0.0",
+  "private": true,
+  "description": "OpenCode 本地 MCP 服务器依赖（仅开发工具，不参与业务构建）",
+  "type": "module",
+  "dependencies": {
+    "@benborla29/mcp-server-mysql": "^2.0.9",
+    "@modelcontextprotocol/server-memory": "^2.2.3",
+    "@modelcontextprotocol/server-sequential-thinking": "^2.2.1",
+    "@playwright/mcp": "^0.0.86",
+    "mcp-docker-server": "^1.0.1"
+  }
+}

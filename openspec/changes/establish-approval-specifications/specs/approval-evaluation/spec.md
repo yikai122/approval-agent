@@ -2,32 +2,37 @@
 
 ## Purpose
 
-定义审批 Agent 的评测口径、分组与不确定性、同集对照、双模型比较、失败注入与迭代回归方法，使效果提升与退化可比较、可复核。
+定义审批 Agent 的两态评测口径、分组与不确定性、策略对照、双模型比较、失败注入与迭代回归方法，使效果提升与退化可比较、可复核。
 
 ## ADDED Requirements
 
 ### Requirement: 核心指标口径
 
-评测 SHALL 至少报告误放行率、自动通过率、人工覆盖率、判定准确率、P95 响应时长与单均成本；每个指标 SHALL 注明分子、分母与适用子集。
+评测 SHALL 至少报告误放行率、PASS 率、NOT_PASS 率、人工复核工作量、判定准确率、P95 响应时长与单均成本；每个指标 SHALL 注明分子、分母与适用子集，预审指标 MUST NOT 被表述为最终审批通过率。
 
 #### Scenario: 报告误放行率
 
 - **WHEN** 完成一次留出集评测
-- **THEN** 报告给出误放行率及其分子分母（`AUTO_APPROVE` 中真值非通过的条目数）
+- **THEN** 报告给出误放行率及其分子分母（`PASS` 预审建议中真值 `NOT_PASS` 的条目数）
 
-#### Scenario: 报告人工覆盖率
+#### Scenario: 报告两态分布
 
 - **WHEN** 完成一次留出集评测
-- **THEN** 报告给出 `MANUAL_REVIEW` 样本数及其占全部样本的比例
+- **THEN** 报告给出 `PASS` 与 `NOT_PASS` 样本数及各自占比
+
+#### Scenario: 报告人工复核工作量
+
+- **WHEN** 完成一次留出集评测
+- **THEN** 报告给出人工复核样本数、复核占比与不确定未解决数
 
 ### Requirement: 阈值扫描与错配成本
 
-系统 SHALL 支持对 `AUTO_APPROVE` 证据门槛进行扫描，报告误放行率与自动通过率、人工覆盖率的对应关系；最终阈值 SHALL 记录选择依据。
+系统 SHALL 支持对 `PASS` 证据门槛进行扫描，报告误放行率与 PASS 率、NOT_PASS 复核率的对应关系；最终阈值 SHALL 记录选择依据。
 
 #### Scenario: 阈值扫描
 
 - **WHEN** 对证据门槛执行多档扫描
-- **THEN** 报告展示各档位下的误放行率与自动通过率，并注明选用档位及理由
+- **THEN** 报告展示各档位下的误放行率与 PASS 率，并注明选用档位及理由
 
 #### Scenario: 体现错配成本
 
@@ -36,11 +41,11 @@
 
 ### Requirement: 同集同口径对照
 
-基线、基线加 Agent、人工锚点 SHALL 在同一留出集版本与同一指标口径下比较；跨版本混算的结果 MUST NOT 作为对照结论。
+基线、Plan-and-Execute、Plan + Bounded ReAct 与人工锚点 SHALL 在同一留出集版本与同一指标口径下比较；跨版本混算的结果 MUST NOT 作为对照结论。
 
 #### Scenario: 同集对照
 
-- **WHEN** 比较基线与 Agent 增强效果
+- **WHEN** 比较基线、Plan 与 Plan + Bounded ReAct
 - **THEN** 报告使用同一数据版本并注明样本数一致
 
 #### Scenario: 拒绝跨版本混算
@@ -48,9 +53,23 @@
 - **WHEN** 对照结果来自不同数据版本或不同指标口径
 - **THEN** 系统拒绝将其输出为同集对照结论
 
+### Requirement: 策略对照与 ReAct 使用
+
+评测 SHALL 报告各控制策略的 PASS 率、误放行率、不确定未解决率、ReAct 使用率、P95 与单均成本；ReAct 使用率 MUST 与触发原因和补查成功率一起报告。
+
+#### Scenario: 报告策略差异
+
+- **WHEN** 比较单步、Plan 与 Plan + Bounded ReAct
+- **THEN** 报告分别列出效果、成本、时延与不确定未解决率
+
+#### Scenario: 报告 ReAct 收益
+
+- **WHEN** 不确定样本触发 Bounded ReAct
+- **THEN** 报告记录触发原因、补查步数、是否解决与新增成本
+
 ### Requirement: 失败注入
 
-评测 SHALL 覆盖数据缺失、工具超时、模型不可用、输出非法、预算耗尽与注入攻击等失败场景，并记录系统实际降级或拒绝行为。
+评测 SHALL 覆盖数据缺失、工具超时、模型不可用、输出非法、预算耗尽、注入攻击与 ReAct 未解决等失败场景，并记录系统实际降级或拒绝行为。
 
 #### Scenario: 工具超时注入
 
@@ -61,6 +80,11 @@
 
 - **WHEN** 在审批单或制度文本中注入越权指令
 - **THEN** 报告记录系统拒绝、隔离或降级行为
+
+#### Scenario: ReAct 未解决注入
+
+- **WHEN** 注入冲突证据使 Bounded ReAct 无法得出结论
+- **THEN** 报告记录 `NOT_PASS + UNRESOLVED_UNCERTAINTY` 与缺口
 
 ### Requirement: 版本化评测报告
 
@@ -78,11 +102,11 @@
 
 ### Requirement: badcase 归因与回归
 
-评测 SHALL 对失败样本归因到数据、规则、模型、工具或口径，并至少完成一次“假设→改动→复跑”的回归闭环；无效迭代的记录 MUST 保留。
+评测 SHALL 对失败样本归因到数据、规则、模型、工具、ReAct 复核或口径，并至少完成一次“假设→改动→复跑”的回归闭环；无效迭代的记录 MUST 保留。
 
 #### Scenario: 回归闭环
 
-- **WHEN** 针对一类 badcase 修改规则并复跑
+- **WHEN** 针对一类 badcase 修改规则或策略并复跑
 - **THEN** 报告展示修改前后的同集差异与是否保留该改动
 
 #### Scenario: 保留无效迭代
