@@ -21,14 +21,31 @@ approval-agent/
 
 ### spring（后端）
 
-```bash
-cd spring
-mvn test                      # 单测 + H2 冒烟测试，不需要 PostgreSQL
-mvn spring-boot:run -Dspring-boot.run.profiles=dev
+本地开发在 Windows 上直接跑，数据库连虚拟机上的 `approval_dev`（内网 IP 直连，不需要 SSH 隧道，也不需要本机装 PostgreSQL）。
+
+```powershell
+# 一次性：在虚拟机上建本地开发库
+scp scripts/create-dev-db.sh local-vm:/tmp/
+ssh local-vm "sudo bash /tmp/create-dev-db.sh"     # 需要 sudo 密码
+
+# 日常：直接启动
+pwsh -File scripts\dev.ps1
 ```
 
-默认 `http://127.0.0.1:8080`。需要 PostgreSQL 17；首次启动执行 Flyway 并创建管理员，
-密码随机生成后只在控制台打印一次（或通过 `INIT_ADMIN_PASSWORD` 指定）。
+等价的手工命令：
+
+```powershell
+cd spring
+mvn spring-boot:run "-Dspring-boot.run.profiles=dev"
+```
+
+- 地址 `http://127.0.0.1:8080`
+- 数据库 `jdbc:postgresql://192.168.109.100:5432/approval_dev`，账号密码见 `application-dev.yml`
+- 初始管理员 `admin / DevAdmin@12345`（仅 dev 配置）
+- 首次启动自动执行 Flyway；`mvn test` 用 H2，不碰任何数据库
+
+dev 的相关配置全部在 `spring/src/main/resources/application-dev.yml`，**不需要设置任何环境变量**。
+生产配置仍然只放虚拟机 `/etc/approval/approval.env`，两者互不影响。
 
 ### vue（前端）
 

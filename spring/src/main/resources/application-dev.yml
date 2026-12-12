@@ -1,14 +1,40 @@
-# 本地开发专用：允许 http 下的非 Secure Cookie，放开本地前端源
+# 本地开发专用配置，不要用于测试/生产环境。
+#
+# 启动方式（Windows 本机）：
+#   cd spring
+#   mvn spring-boot:run -Dspring-boot.run.profiles=dev
+#   或：pwsh -File scripts\dev.ps1
+#
+# 数据库直连虚拟机上的 approval_dev 库（内网 IP），本机无需安装 PostgreSQL。
+# 虚拟机侧已配置：PostgreSQL 监听内网地址，pg_hba 仅放行 192.168.109.0/24
+# 且只允许 approval_dev 库 / approval_dev 账号，公网不可达。
+#
+# 这里的账号密码只用于本地 dev 库，与生产库（/etc/approval/approval.env）完全隔离。
+
+spring:
+  datasource:
+    url: jdbc:postgresql://192.168.109.100:5432/approval_dev
+    username: approval_dev
+    password: approval_dev
+
 server:
   servlet:
     session:
       cookie:
+        # 本地是 http://localhost，Secure Cookie 会被浏览器丢弃
         secure: false
 
 app:
   security:
     cors:
       allowed-origins: http://localhost:5173,http://127.0.0.1:5173
+    mfa:
+      # 仅用于本地调试，保证重启后已绑定的 TOTP 仍可解密
+      encryption-key: xoyf9YdD/i8c/VsL36TrTS+SwXcOkTzx81MsQvZtibM=
+    bootstrap:
+      # 固定初始密码，便于反复重建本地库后登录
+      admin-username: admin
+      admin-password: DevAdmin@12345
 
 logging:
   level:

@@ -331,6 +331,8 @@ create table sys_audit_log (
 ## 7. 数据层
 
 - PostgreSQL：`listen_addresses = '127.0.0.1'`，`password_encryption = scram-sha-256`。
+  本地开发需要从 Windows 直连时，额外监听内网 IP，并在 `pg_hba.conf` 中**只放行开发库/开发账号到内网网段**；
+  生产库 `approval` 仍然只允许 `127.0.0.1`，且虚拟机在 NAT 后，5432 不对公网暴露。
 - 应用账号只授予业务库 `CONNECT/USAGE/SELECT,INSERT,UPDATE,DELETE`，**不给 DDL**；Flyway 用独立迁移账号。
 - Redis：`bind 127.0.0.1`，`protected-mode yes`，`requirepass` 强随机，禁用 `FLUSHALL/CONFIG` 等危险命令。
 - 备份：每日 `pg_dump`，异地保存，加密；每季度做一次恢复演练。

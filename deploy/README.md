@@ -1,12 +1,27 @@
 # 部署说明（不做 Docker）
 
+## 0.1 本地开发直连（Windows → 虚拟机 PostgreSQL）
+
+本地 Spring 直接连虚拟机的 `approval_dev` 库，生产库不受影响：
+
+| 项 | 配置 |
+|---|---|
+| 监听 | `listen_addresses = 'localhost,192.168.109.100'` |
+| 放行 | `pg_hba.conf` 仅 `host approval_dev approval_dev 192.168.109.0/24 scram-sha-256` |
+| 生产库 | `approval` 库/账号仍然只允许 `127.0.0.1`，内网连不上 |
+| 公网 | 虚拟机在 NAT 后，5432 不可从公网访问 |
+
+建库脚本：`scripts/create-dev-db.sh`；建表由 Spring 启动时的 Flyway 自动完成。
+
+> 如果以后把虚拟机改成桥接或暴露到公网，必须先收回这条 pg_hba 规则。
+
 ## 0. 当前实测环境（2026-12-12）
 
 | 项 | 值 |
 |---|---|
 | 主机 | `192.168.109.100` / `fastbee-node1`，Ubuntu 24.04.5，2 vCPU / 3.8 GiB |
 | Java | OpenJDK 17.0.21.1（`/usr/bin/java`） |
-| PostgreSQL | 17.12（PGDG 源，集群 `17/main`，仅监听 `127.0.0.1:5432`） |
+| PostgreSQL | 17.12（PGDG 源，集群 `17/main`；生产库仅 `127.0.0.1`，开发库额外监听内网 IP） |
 | Redis | 7.0.15（仅监听 `127.0.0.1` 与 `::1`，带 `requirepass`） |
 | 后端 | `/opt/approval/approval-server.jar`，systemd 单元 `approval-server`，日志 `/var/log/approval/server.log` |
 | 环境变量 | `/etc/approval/approval.env`（600，root） |
