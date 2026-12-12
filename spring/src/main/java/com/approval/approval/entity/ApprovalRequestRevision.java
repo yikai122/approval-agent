@@ -1,7 +1,9 @@
 package com.approval.approval.entity;
 
 import com.approval.common.BaseEntity;
+import com.approval.common.JsonbStringTypeHandler;
 import com.baomidou.mybatisplus.annotation.IdType;
+import com.baomidou.mybatisplus.annotation.TableField;
 import com.baomidou.mybatisplus.annotation.TableId;
 import com.baomidou.mybatisplus.annotation.TableName;
 import lombok.Data;
@@ -13,7 +15,7 @@ import java.time.OffsetDateTime;
 
 @Data
 @EqualsAndHashCode(callSuper = true)
-@TableName("approval_request_revision")
+@TableName(value = "approval_request_revision", autoResultMap = true)
 public class ApprovalRequestRevision extends BaseEntity {
 
     @TableId(type = IdType.AUTO)
@@ -27,6 +29,8 @@ public class ApprovalRequestRevision extends BaseEntity {
     private String currency;
     private BigDecimal totalAmount;
     private String reason;
+    
+    @TableField(typeHandler = JsonbStringTypeHandler.class)
     private String businessFields;
     private Boolean isSynthetic;
     private String datasetVersion;

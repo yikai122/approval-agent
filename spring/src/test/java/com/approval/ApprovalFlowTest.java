@@ -59,7 +59,10 @@ class ApprovalFlowTest {
                 sessionRegistry.removeSessionInformation(information.getSessionId());
             }
         }
-        jdbcTemplate.update("delete from approval_step");
+        jdbcTemplate.update("delete from approval_action_record");
+        jdbcTemplate.update("delete from approval_task");
+        jdbcTemplate.update("delete from approval_node_instance");
+        jdbcTemplate.update("delete from approval_instance");
         jdbcTemplate.update("delete from approval_request_line");
         jdbcTemplate.update("delete from approval_request_revision");
         jdbcTemplate.update("delete from approval_request");

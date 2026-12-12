@@ -244,7 +244,9 @@ PENDING → APPROVED / REJECTED / WITHDRAWN
 （每步的审批人、状态、意见、时间）与 `canApprove` / `canWithdraw`。
 
 单据结构：`approval_request` 存身份与状态，内容在 `approval_request_revision`，
-行项目在 `approval_request_line`；已提交单据不覆盖修改。
+行项目在 `approval_request_line`；流程运行在 `approval_instance` / `approval_node_instance`，
+人工待办在 `approval_task`，操作流水追加到 `approval_action_record`。
+已提交单据不覆盖修改。
 
 ## 错误码
 
