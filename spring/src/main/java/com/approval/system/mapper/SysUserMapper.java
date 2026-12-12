@@ -53,7 +53,7 @@ public interface SysUserMapper extends BaseMapper<SysUser> {
     @Select("""
             select u.*
               from sys_user u
-              join sys_user_role ur on ur.user_id = u.id
+              join sys_user_roles ur on ur.user_id = u.id
               join sys_role r on r.id = ur.role_id
              where r.code = 'ADMIN'
                and u.status = 0

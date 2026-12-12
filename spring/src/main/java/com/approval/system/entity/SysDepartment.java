@@ -9,7 +9,7 @@ import lombok.EqualsAndHashCode;
 
 @Data
 @EqualsAndHashCode(callSuper = true)
-@TableName("sys_department")
+@TableName("sys_dept")
 public class SysDepartment extends BaseEntity {
 
     @TableId(type = IdType.AUTO)

@@ -82,8 +82,8 @@ public class ApprovalService {
         if (user == null) {
             throw BusinessException.notFound("申请人不存在");
         }
-        SysDepartment department = user.getDepartmentId() == null
-                ? null : departmentMapper.selectById(user.getDepartmentId());
+        SysDepartment department = user.getDeptId() == null
+                ? null : departmentMapper.selectById(user.getDeptId());
 
         List<Approver> chain = resolveChain(user, department);
         if (chain.isEmpty()) {
@@ -100,7 +100,7 @@ public class ApprovalService {
         request.setStatus(STATUS_PENDING);
         request.setApplicantUserId(user.getId());
         request.setApplicantName(displayName(user));
-        request.setDepartmentId(department == null ? null : department.getId());
+        request.setDeptId(department == null ? null : department.getId());
         request.setDepartmentName(department == null ? null : department.getName());
         request.setCurrentStep(1);
         request.setTotalSteps(chain.size());
@@ -572,7 +572,7 @@ public class ApprovalService {
                 request.getDocumentStatus(),
                 request.getApplicantUserId(),
                 request.getApplicantName(),
-                request.getDepartmentId(),
+                request.getDeptId(),
                 request.getDepartmentName(),
                 request.getCurrentStep(),
                 request.getTotalSteps(),

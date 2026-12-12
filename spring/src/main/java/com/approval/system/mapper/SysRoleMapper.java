@@ -14,7 +14,7 @@ public interface SysRoleMapper extends BaseMapper<SysRole> {
     @Select("""
             select r.code
               from sys_role r
-              join sys_user_role ur on ur.role_id = r.id
+              join sys_user_roles ur on ur.role_id = r.id
              where ur.user_id = #{userId} and r.is_deleted = false
             """)
     List<String> findRoleCodesByUserId(@Param("userId") Long userId);
@@ -22,7 +22,7 @@ public interface SysRoleMapper extends BaseMapper<SysRole> {
     @Select("""
             select r.*
               from sys_role r
-              join sys_user_role ur on ur.role_id = r.id
+              join sys_user_roles ur on ur.role_id = r.id
              where ur.user_id = #{userId} and r.is_deleted = false
              order by r.id
             """)
@@ -31,8 +31,8 @@ public interface SysRoleMapper extends BaseMapper<SysRole> {
     @Select("""
             select distinct p.code
               from sys_permission p
-              join sys_role_permission rp on rp.permission_id = p.id
-              join sys_user_role ur on ur.role_id = rp.role_id
+              join sys_role_permissions rp on rp.permission_id = p.id
+              join sys_user_roles ur on ur.role_id = rp.role_id
               join sys_role r on r.id = rp.role_id and r.is_deleted = false
              where ur.user_id = #{userId}
             """)

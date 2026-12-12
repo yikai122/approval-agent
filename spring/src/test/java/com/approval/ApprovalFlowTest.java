@@ -66,10 +66,10 @@ class ApprovalFlowTest {
         jdbcTemplate.update("delete from approval_request_line");
         jdbcTemplate.update("delete from approval_request_revision");
         jdbcTemplate.update("delete from approval_request");
-        jdbcTemplate.update("delete from sys_user_role where user_id in "
+        jdbcTemplate.update("delete from sys_user_roles where user_id in "
                 + "(select id from sys_user where username <> 'admin')");
-        jdbcTemplate.update("delete from sys_department");
-        jdbcTemplate.update("update sys_user set department_id = null where username <> 'admin'");
+        jdbcTemplate.update("delete from sys_dept");
+        jdbcTemplate.update("update sys_user set dept_id = null where username <> 'admin'");
         jdbcTemplate.update("delete from sys_user where username <> 'admin'");
         jdbcTemplate.update("update sys_user set failed_attempts = 0, locked_until = null where username = 'admin'");
 

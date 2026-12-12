@@ -19,13 +19,13 @@ values ('system:user:list', '用户-查询', 'API'),
        ('approval:view', '审批单-查看', 'API'),
        ('approval:approve', '审批单-审批', 'API');
 
-insert into sys_role_permission (role_id, permission_id)
+insert into sys_role_permissions (role_id, permission_id)
 select r.id, p.id
 from sys_role r
          cross join sys_permission p
 where r.code = 'ADMIN';
 
-insert into sys_role_permission (role_id, permission_id)
+insert into sys_role_permissions (role_id, permission_id)
 select r.id, p.id
 from sys_role r
          cross join sys_permission p

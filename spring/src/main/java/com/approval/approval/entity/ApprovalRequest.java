@@ -22,7 +22,7 @@ public class ApprovalRequest extends BaseEntity {
     private Long currentRevisionId;
     private Long applicantUserId;
     private String applicantName;
-    private Long departmentId;
+    private Long deptId;
     private String departmentName;
     private String status;
     private Integer currentStep;

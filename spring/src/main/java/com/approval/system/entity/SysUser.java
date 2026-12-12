@@ -21,7 +21,7 @@ public class SysUser extends BaseEntity {
     private String nickname;
     private String email;
     private String phone;
-    private Long departmentId;
+    private Long deptId;
     private Integer status;
     private Integer failedAttempts;
     private OffsetDateTime lockedUntil;

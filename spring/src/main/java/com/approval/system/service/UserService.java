@@ -52,7 +52,7 @@ public class UserService {
 
         List<UserView> records = result.getRecords().stream()
                 .map(user -> toView(user, rolesByUser.getOrDefault(user.getId(), List.of()),
-                        user.getDepartmentId() == null ? null : departments.get(user.getDepartmentId())))
+                        user.getDeptId() == null ? null : departments.get(user.getDeptId())))
                 .toList();
         return new PageResult<>(records, result.getTotal(), result.getCurrent(), result.getSize());
     }
@@ -65,7 +65,7 @@ public class UserService {
         List<RoleBrief> roles = roleMapper.findRolesByUserId(id).stream()
                 .map(role -> new RoleBrief(role.getId(), role.getCode(), role.getName()))
                 .toList();
-        return toView(user, roles, departmentName(user.getDepartmentId()));
+        return toView(user, roles, departmentName(user.getDeptId()));
     }
 
     @Transactional
@@ -79,7 +79,7 @@ public class UserService {
         user.setNickname(StringUtils.hasText(request.nickname()) ? request.nickname() : request.username());
         user.setEmail(request.email());
         user.setPhone(request.phone());
-        user.setDepartmentId(validateDepartment(request.departmentId()));
+        user.setDeptId(validateDepartment(request.departmentId()));
         user.setStatus(normalizeStatus(request.status()));
         user.setFailedAttempts(0);
         user.setMfaEnabled(false);
@@ -97,7 +97,7 @@ public class UserService {
         user.setNickname(request.nickname());
         user.setEmail(request.email());
         user.setPhone(request.phone());
-        user.setDepartmentId(validateDepartment(request.departmentId()));
+        user.setDeptId(validateDepartment(request.departmentId()));
         if (request.status() != null) {
             user.setStatus(normalizeStatus(request.status()));
         }
@@ -194,7 +194,7 @@ public class UserService {
 
     private Map<Long, String> loadDepartments(List<SysUser> users) {
         List<Long> ids = users.stream()
-                .map(SysUser::getDepartmentId)
+                .map(SysUser::getDeptId)
                 .filter(java.util.Objects::nonNull)
                 .distinct()
                 .toList();
@@ -208,7 +208,7 @@ public class UserService {
 
     private UserView toView(SysUser user, List<RoleBrief> roles, String departmentName) {
         return new UserView(user.getId(), user.getUsername(), user.getNickname(), user.getEmail(),
-                user.getPhone(), user.getDepartmentId(), departmentName, user.getStatus(),
+                user.getPhone(), user.getDeptId(), departmentName, user.getStatus(),
                 Boolean.TRUE.equals(user.getMfaEnabled()), roles, user.getLastLoginAt(), user.getCreatedTime());
     }
 }
