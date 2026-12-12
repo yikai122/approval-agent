@@ -26,6 +26,8 @@ import com.approval.system.entity.SysDepartment;
 import com.approval.system.entity.SysUser;
 import com.approval.system.mapper.SysDepartmentMapper;
 import com.approval.system.mapper.SysUserMapper;
+import com.approval.workflow.service.WorkflowDefinitionService;
+import com.approval.workflow.service.WorkflowDefinitionService.ResolvedFlow;
 import com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper;
 import com.baomidou.mybatisplus.core.metadata.IPage;
 import com.baomidou.mybatisplus.core.toolkit.Wrappers;
@@ -75,6 +77,7 @@ public class OrderApprovalService {
     private final WorkEffortStatusMapper statusMapper;
     private final SysUserMapper userMapper;
     private final SysDepartmentMapper departmentMapper;
+    private final WorkflowDefinitionService workflowService;
 
     @Transactional
     public Long create(LoginUser applicant, OrderCreateRequest body) {
@@ -85,10 +88,8 @@ public class OrderApprovalService {
         SysDepartment department = user.getDeptId() == null
                 ? null : departmentMapper.selectById(user.getDeptId());
 
-        List<Approver> chain = resolveChain(user, department);
-        if (chain.isEmpty()) {
-            throw new BusinessException("没有可用的审批人，请先配置部门主管或管理员");
-        }
+        ResolvedFlow flow = workflowService.resolve(body.orderType(), user);
+        List<WorkflowDefinitionService.ResolvedNode> chain = flow.nodes();
 
         OffsetDateTime now = OffsetDateTime.now();
 
@@ -103,7 +104,7 @@ public class OrderApprovalService {
         order.setDeptName(department == null ? null : department.getName());
         order.setCurrentStep(1);
         order.setTotalSteps(chain.size());
-        order.setCurrentApproverId(chain.get(0).id());
+        order.setCurrentApproverId(chain.get(0).approver().getId());
         order.setSubmittedAt(now);
         orderMapper.insert(order);
 
@@ -145,9 +146,10 @@ public class OrderApprovalService {
 
         WorkEffort effort = new WorkEffort();
         effort.setOrderId(order.getId());
-        effort.setFlowCode("EXPENSE_REIMBURSEMENT".equals(body.orderType())
-                ? "EXPENSE_DEFAULT" : "PURCHASE_DEFAULT");
-        effort.setFlowVersionNo(1);
+        effort.setFlowVersionId(flow.versionId());
+        effort.setFlowCode(flow.flowCode());
+        effort.setFlowVersionNo(flow.versionNo());
+        effort.setFlowDefinitionSnapshot(flow.definitionSnapshot());
         effort.setCurrentState(STATUS_PENDING);
         effort.setCurrentChangeId(change.getId());
         effort.setStateVersion(0);
@@ -157,12 +159,13 @@ public class OrderApprovalService {
 
         WorkEffortNode firstNode = null;
         int stepNo = 1;
-        for (Approver approver : chain) {
+        for (WorkflowDefinitionService.ResolvedNode nodeDef : chain) {
             WorkEffortNode node = new WorkEffortNode();
             node.setInstanceId(effort.getId());
-            node.setNodeCode("STEP_" + stepNo);
+            node.setNodeCode(nodeDef.nodeCode());
             node.setNodeType("MANUAL_APPROVAL");
-            node.setNodeName(approver.stepName());
+            node.setNodeName(nodeDef.nodeName());
+            node.setNodeOrder(stepNo);
             node.setChangeId(change.getId());
             node.setRoundNo(1);
             node.setCompletionMode("ANY");
@@ -180,8 +183,8 @@ public class OrderApprovalService {
             assignment.setCreationReason("BASELINE_FALLBACK");
             assignment.setHandoffSummary("部门主管→管理员两级审批");
             assignment.setRoundNo(1);
-            assignment.setAssigneeUserId(approver.id());
-            assignment.setAssigneeName(approver.name());
+            assignment.setAssigneeUserId(nodeDef.approver().getId());
+            assignment.setAssigneeName(displayName(nodeDef.approver()));
             assignment.setAssigneeSnapshot("{}");
             assignment.setStatus(TASK_PENDING);
             assignment.setActionVersion(0);
@@ -197,10 +200,11 @@ public class OrderApprovalService {
         return order.getId();
     }
 
-    public PageResult<OrderHeaderView> pageMine(Long applicantId, long pageNo, long pageSize, String status) {
+    public PageResult<OrderHeaderView> pageMine(Long applicantId, long pageNo, long pageSize, String status, String orderType) {
         LambdaQueryWrapper<OrderHeader> wrapper = Wrappers.lambdaQuery(OrderHeader.class)
                 .eq(OrderHeader::getApplicantId, applicantId)
                 .eq(StringUtils.hasText(status), OrderHeader::getStatus, status)
+                .eq(StringUtils.hasText(orderType), OrderHeader::getOrderType, orderType)
                 .orderByDesc(OrderHeader::getId);
         return page(wrapper, pageNo, pageSize);
     }
@@ -454,23 +458,6 @@ public class OrderApprovalService {
         return changeMapper.findLatest(order.getId());
     }
 
-    private List<Approver> resolveChain(SysUser applicant, SysDepartment department) {
-        List<Approver> chain = new ArrayList<>();
-        if (department != null && department.getManagerId() != null
-                && !department.getManagerId().equals(applicant.getId())) {
-            SysUser manager = userMapper.selectById(department.getManagerId());
-            if (manager != null && Integer.valueOf(0).equals(manager.getStatus())) {
-                chain.add(new Approver(manager.getId(), displayName(manager), "部门主管"));
-            }
-        }
-        SysUser admin = userMapper.findFirstActiveAdmin();
-        if (admin != null && !admin.getId().equals(applicant.getId())
-                && chain.stream().noneMatch(item -> item.id().equals(admin.getId()))) {
-            chain.add(new Approver(admin.getId(), displayName(admin), "系统管理员"));
-        }
-        return chain;
-    }
-
     private OrderHeader require(Long id) {
         OrderHeader order = orderMapper.selectById(id);
         if (order == null) {
@@ -595,9 +582,6 @@ public class OrderApprovalService {
 
     private String displayName(SysUser user) {
         return StringUtils.hasText(user.getNickname()) ? user.getNickname() : user.getUsername();
-    }
-
-    private record Approver(Long id, String name, String stepName) {
     }
 
     private record ItemDraft(String itemName, String description, BigDecimal quantity,

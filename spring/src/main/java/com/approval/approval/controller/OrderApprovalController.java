@@ -47,10 +47,11 @@ public class OrderApprovalController {
             @RequestParam(defaultValue = "1") long page,
             @RequestParam(defaultValue = "10") long size,
             @RequestParam(required = false) String status,
+            @RequestParam(required = false) String orderType,
             Authentication authentication) {
         LoginUser user = (LoginUser) authentication.getPrincipal();
         return ApiResponse.ok(orderService.pageMine(user.getId(), Math.max(page, 1),
-                Math.min(Math.max(size, 1), 100), status));
+                Math.min(Math.max(size, 1), 100), status, orderType));
     }
 
     @GetMapping("/todo")

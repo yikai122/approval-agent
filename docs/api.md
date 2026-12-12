@@ -207,7 +207,7 @@
 | 方法 | 路径 | 权限 | 说明 |
 |---|---|---|---|
 | POST | `/api/orders` | `order:create` | 提交单据 |
-| GET | `/api/orders?page=&size=&status=` | `order:view` | 我的申请 |
+| GET | `/api/orders?page=&size=&status=&orderType=` | `order:view` | 我的申请，可按单据类型过滤 |
 | GET | `/api/orders/todo?page=&size=` | `order:view` | 待我审批 |
 | GET | `/api/orders/{id}` | `order:view` | 详情（申请人/审批人/管理员可见） |
 | POST | `/api/orders/{id}/approve` | `order:approve` | 通过 |
@@ -248,6 +248,20 @@ PENDING → APPROVED / REJECTED / WITHDRAWN
 `order_header` 存身份与状态，内容在 `order_header_change`，行项目在 `order_item`；
 流程运行在 `work_effort` / `work_effort_node`，人工待办在 `work_effort_party_assignment`，
 操作流水追加到 `work_effort_status`。已提交单据不覆盖修改。
+
+## 流程模板
+
+| 方法 | 路径 | 权限 | 说明 |
+|---|---|---|---|
+| GET | `/api/workflows` | `workflow:list` | 模板列表（含当前发布版本与节点数） |
+| GET | `/api/workflows/{id}` | `workflow:list` | 模板详情：节点、审批人规则、流转 |
+| POST | `/api/workflows/{id}/disable` | `workflow:update` | 停用模板 |
+
+内置两份模板：`PURCHASE_DEFAULT`（采购申请）、`EXPENSE_DEFAULT`（费用报销），
+节点为 `SUBMIT → DEPT_MANAGER → ADMIN → END`，审批人规则分别是“部门负责人”和“角色 ADMIN”。
+
+单据提交时会锁定模板版本（`work_effort.flow_version_id`）并保存定义快照；
+后续模板变更不影响已发起的单据。
 
 ## 错误码
 

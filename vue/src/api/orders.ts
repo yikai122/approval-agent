@@ -5,7 +5,7 @@ export function createOrder(payload: OrderCreatePayload) {
   return request<number>({ url: '/orders', method: 'post', data: payload })
 }
 
-export function fetchMyOrders(params: { page: number; size: number; status?: string }) {
+export function fetchMyOrders(params: { page: number; size: number; status?: string; orderType?: string }) {
   return request<PageResult<OrderHeaderView>>({ url: '/orders', method: 'get', params })
 }
 

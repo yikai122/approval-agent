@@ -15,7 +15,7 @@ public interface WorkEffortNodeMapper extends BaseMapper<WorkEffortNode> {
             select * from work_effort_node
              where instance_id = #{instanceId}
                and is_deleted = false
-             order by length(node_code), node_code, id
+             order by node_order, id
             """)
     List<WorkEffortNode> findByInstance(@Param("instanceId") Long instanceId);
 }

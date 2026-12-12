@@ -68,7 +68,7 @@ class AuthFlowTest {
         jdbcTemplate.update("delete from order_item");
         jdbcTemplate.update("delete from order_header_change");
         jdbcTemplate.update("delete from order_header");
-        jdbcTemplate.update("delete from sys_user_roles where user_id in "
+        jdbcTemplate.update("delete from sys_user_role where user_id in "
                 + "(select id from sys_user where username <> ?)", USERNAME);
         jdbcTemplate.update("update sys_user set dept_id = null where username <> ?", USERNAME);
         jdbcTemplate.update("delete from sys_user where username <> ?", USERNAME);

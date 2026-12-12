@@ -11,22 +11,22 @@ import java.util.List;
 @Mapper
 public interface SysUserRoleMapper {
 
-    @Insert("insert into sys_user_roles (user_id, role_id) values (#{userId}, #{roleId}) on conflict do nothing")
+    @Insert("insert into sys_user_role (user_id, role_id) values (#{userId}, #{roleId}) on conflict do nothing")
     int insert(@Param("userId") Long userId, @Param("roleId") Long roleId);
 
-    @Delete("delete from sys_user_roles where user_id = #{userId}")
+    @Delete("delete from sys_user_role where user_id = #{userId}")
     int deleteByUserId(@Param("userId") Long userId);
 
-    @Select("select role_id from sys_user_roles where user_id = #{userId} order by role_id")
+    @Select("select role_id from sys_user_role where user_id = #{userId} order by role_id")
     List<Long> findRoleIdsByUserId(@Param("userId") Long userId);
 
-    @Select("select count(*) from sys_user_roles where role_id = #{roleId}")
+    @Select("select count(*) from sys_user_role where role_id = #{roleId}")
     long countByRoleId(@Param("roleId") Long roleId);
 
     @Select("""
             <script>
             select ur.user_id as userId, r.id as id, r.code as code, r.name as name
-              from sys_user_roles ur
+              from sys_user_role ur
               join sys_role r on r.id = ur.role_id and r.is_deleted = false
              where ur.user_id in
              <foreach collection="userIds" item="userId" open="(" separator="," close=")">#{userId}</foreach>

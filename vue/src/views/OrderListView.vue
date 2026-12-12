@@ -7,7 +7,7 @@ import { createOrder, fetchMyOrders, fetchTodoOrders, withdrawOrder } from '@/ap
 import { useAuthStore } from '@/stores/auth'
 import type { OrderCreatePayload, OrderHeaderView, OrderItemPayload } from '@/types'
 
-const props = withDefaults(defineProps<{ mode?: 'mine' | 'todo' }>(), { mode: 'mine' })
+const props = withDefaults(defineProps<{ mode?: 'mine' | 'todo'; orderType?: string }>(), { mode: 'mine' })
 
 const router = useRouter()
 const auth = useAuthStore()
@@ -24,7 +24,7 @@ const dialogVisible = ref(false)
 const formRef = ref<FormInstance>()
 const form = reactive<OrderCreatePayload>({
   title: '',
-  orderType: 'PURCHASE',
+  orderType: props.orderType ?? 'PURCHASE',
   reason: '',
   items: [],
 })
@@ -35,6 +35,7 @@ const rules: FormRules = {
 }
 
 const isTodo = computed(() => props.mode === 'todo')
+const orderType = computed(() => props.orderType)
 
 const statusMeta: Record<string, { text: string; type: 'success' | 'info' | 'warning' | 'danger' }> = {
   PENDING: { text: '审批中', type: 'warning' },
@@ -108,6 +109,7 @@ async function load() {
           page: page.value,
           size: size.value,
           status: status.value || undefined,
+          orderType: props.orderType,
         })
     rows.value = result.records
     total.value = result.total
@@ -120,7 +122,7 @@ async function load() {
 
 function openCreate() {
   form.title = ''
-  form.orderType = 'PURCHASE'
+  form.orderType = props.orderType ?? 'PURCHASE'
   form.reason = ''
   form.items = [{ itemName: '', description: '', quantity: 1, unitPrice: 0 }]
   formRef.value?.clearValidate()
@@ -144,7 +146,7 @@ async function save() {
   try {
     const id = await createOrder({
       title: form.title,
-      orderType: form.orderType,
+      orderType: props.orderType ?? form.orderType,
       reason: form.reason || undefined,
       items: items.map((item) => ({
         itemName: item.itemName,
@@ -282,7 +284,7 @@ onMounted(() => {
         <el-form-item label="标题" prop="title">
           <el-input v-model="form.title" maxlength="200" />
         </el-form-item>
-        <el-form-item label="类型" prop="orderType">
+        <el-form-item v-if="!orderType" label="类型" prop="orderType">
           <el-select v-model="form.orderType" style="width: 100%">
             <el-option
               v-for="item in orderTypeOptions"

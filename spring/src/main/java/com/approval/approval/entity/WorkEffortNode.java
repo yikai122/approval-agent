@@ -25,6 +25,7 @@ public class WorkEffortNode extends BaseEntity {
     private String nodeCode;
     private String nodeType;
     private String nodeName;
+    private Integer nodeOrder;
     private Long changeId;
     private Integer roundNo;
     private String completionMode;

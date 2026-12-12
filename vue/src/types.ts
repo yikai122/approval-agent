@@ -166,6 +166,54 @@ export interface OrderCreatePayload {
   items: OrderItemPayload[]
 }
 
+export interface WorkflowAssigneeView {
+  ruleType: string
+  ruleTypeText: string
+  sourceId?: number
+  sourceName?: string
+}
+
+export interface WorkflowNodeView {
+  nodeCode: string
+  nodeType: string
+  name: string
+  order: number
+  assignees: WorkflowAssigneeView[]
+}
+
+export interface WorkflowTransitionView {
+  fromNodeCode: string
+  toNodeCode: string
+  conditionType: string
+  priority: number
+}
+
+export interface WorkflowSummary {
+  id: number
+  code: string
+  name: string
+  requestType: string
+  status: number
+  description?: string
+  versionNo?: number
+  publishedAt?: string
+  nodeCount: number
+}
+
+export interface WorkflowDetail {
+  id: number
+  code: string
+  name: string
+  requestType: string
+  status: number
+  description?: string
+  versionNo?: number
+  versionStatus?: string
+  publishedAt?: string
+  nodes: WorkflowNodeView[]
+  transitions: WorkflowTransitionView[]
+}
+
 export interface UserPayload {
   username?: string
   password?: string

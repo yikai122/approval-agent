@@ -19,14 +19,21 @@ const routes: RouteRecordRaw[] = [
   {
     path: '/',
     component: () => import('@/layouts/MainLayout.vue'),
-    redirect: '/orders',
+    redirect: '/orders/purchase',
     children: [
       {
-        path: 'orders',
-        name: 'orders-mine',
+        path: 'orders/purchase',
+        name: 'orders-purchase',
         component: () => import('@/views/OrderListView.vue'),
-        props: { mode: 'mine' },
-        meta: { title: '我的申请', permission: 'order:view' },
+        props: { mode: 'mine', orderType: 'PURCHASE' },
+        meta: { title: '采购申请', permission: 'order:view' },
+      },
+      {
+        path: 'orders/expense',
+        name: 'orders-expense',
+        component: () => import('@/views/OrderListView.vue'),
+        props: { mode: 'mine', orderType: 'EXPENSE_REIMBURSEMENT' },
+        meta: { title: '费用报销', permission: 'order:view' },
       },
       {
         path: 'orders/todo',
@@ -40,6 +47,12 @@ const routes: RouteRecordRaw[] = [
         name: 'order-detail',
         component: () => import('@/views/OrderDetailView.vue'),
         meta: { title: '审批详情', permission: 'order:view' },
+      },
+      {
+        path: 'workflows',
+        name: 'workflows',
+        component: () => import('@/views/WorkflowListView.vue'),
+        meta: { title: '流程模板', permission: 'workflow:list' },
       },
       {
         path: 'departments',
@@ -81,7 +94,7 @@ const router = createRouter({
 function firstAccessibleRoute(): string {
   const auth = useAuthStore()
   if (auth.hasPerm('order:view')) {
-    return '/orders'
+    return '/orders/purchase'
   }
   if (auth.hasPerm('system:user:list')) {
     return '/users'
