@@ -52,7 +52,7 @@ const routes: RouteRecordRaw[] = [
         path: 'workflows',
         name: 'workflows',
         component: () => import('@/views/WorkflowListView.vue'),
-        meta: { title: '流程模板', permission: 'workflow:list' },
+        meta: { title: '流程定义', permission: 'workflow:list' },
       },
       {
         path: 'departments',

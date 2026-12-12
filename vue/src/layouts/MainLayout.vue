@@ -2,25 +2,47 @@
 import { computed } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { ElMessageBox } from 'element-plus'
-import { Avatar, Lock, OfficeBuilding, Share, SwitchButton, Tickets, User } from '@element-plus/icons-vue'
+import { Lock, OfficeBuilding, Share, SwitchButton, Tickets } from '@element-plus/icons-vue'
 import { useAuthStore } from '@/stores/auth'
 
 const auth = useAuthStore()
 const route = useRoute()
 const router = useRouter()
 
-const menus = computed(() =>
-  [
-    { path: '/orders/purchase', title: '采购申请', icon: Tickets, permission: 'order:view' },
-    { path: '/orders/expense', title: '费用报销', icon: Tickets, permission: 'order:view' },
-    { path: '/orders/todo', title: '待我审批', icon: Tickets, permission: 'order:view' },
-    { path: '/workflows', title: '流程模板', icon: Share, permission: 'workflow:list' },
-    { path: '/departments', title: '部门管理', icon: OfficeBuilding, permission: 'system:dept:list' },
-    { path: '/users', title: '用户管理', icon: User, permission: 'system:user:list' },
-    { path: '/roles', title: '角色管理', icon: Avatar, permission: 'system:role:list' },
-    { path: '/account', title: '账号安全', icon: Lock, permission: '' },
-  ].filter((item) => !item.permission || auth.hasPerm(item.permission)),
-)
+const menus = computed(() => {
+  const groups = [
+    {
+      title: '审批中心',
+      icon: Tickets,
+      children: [
+        { path: '/orders/purchase', title: '采购申请', permission: 'order:view' },
+        { path: '/orders/expense', title: '费用报销', permission: 'order:view' },
+        { path: '/orders/todo', title: '待我审批', permission: 'order:view' },
+      ],
+    },
+    {
+      title: '工作流',
+      icon: Share,
+      children: [{ path: '/workflows', title: '流程定义', permission: 'workflow:list' }],
+    },
+    {
+      title: '系统管理',
+      icon: OfficeBuilding,
+      children: [
+        { path: '/departments', title: '部门管理', permission: 'system:dept:list' },
+        { path: '/users', title: '用户管理', permission: 'system:user:list' },
+        { path: '/roles', title: '角色管理', permission: 'system:role:list' },
+      ],
+    },
+  ]
+
+  return groups
+    .map((group) => ({
+      ...group,
+      children: group.children.filter((item) => auth.hasPerm(item.permission)),
+    }))
+    .filter((group) => group.children.length > 0)
+})
 
 const displayName = computed(() => auth.user?.nickname || auth.user?.username || '')
 
@@ -54,10 +76,25 @@ async function handleCommand(command: string) {
         <div class="logo">审</div>
         <span>审批 Agent</span>
       </div>
-      <el-menu :default-active="route.path" router class="menu" background-color="transparent">
-        <el-menu-item v-for="item in menus" :key="item.path" :index="item.path">
-          <el-icon><component :is="item.icon" /></el-icon>
-          <span>{{ item.title }}</span>
+      <el-menu
+        :default-active="route.path"
+        :default-openeds="['审批中心', '工作流', '系统管理']"
+        router
+        class="menu"
+        background-color="transparent"
+      >
+        <el-sub-menu v-for="group in menus" :key="group.title" :index="group.title">
+          <template #title>
+            <el-icon><component :is="group.icon" /></el-icon>
+            <span>{{ group.title }}</span>
+          </template>
+          <el-menu-item v-for="item in group.children" :key="item.path" :index="item.path">
+            {{ item.title }}
+          </el-menu-item>
+        </el-sub-menu>
+        <el-menu-item index="/account">
+          <el-icon><Lock /></el-icon>
+          <span>账号安全</span>
         </el-menu-item>
       </el-menu>
     </el-aside>
@@ -122,6 +159,25 @@ async function handleCommand(command: string) {
 .menu {
   border-right: none;
   padding: 8px 12px;
+}
+
+.menu :deep(.el-sub-menu__title) {
+  color: #b9c2d0;
+  border-radius: 8px;
+  margin-bottom: 4px;
+}
+
+.menu :deep(.el-sub-menu__title:hover) {
+  background: rgba(255, 255, 255, 0.08);
+}
+
+.menu :deep(.el-sub-menu.is-active > .el-sub-menu__title) {
+  color: #fff;
+}
+
+.menu :deep(.el-sub-menu .el-menu-item) {
+  padding-left: 44px !important;
+  min-width: auto;
 }
 
 .menu :deep(.el-menu-item) {

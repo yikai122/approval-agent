@@ -74,7 +74,7 @@ public class RoleService {
         SysRole role = new SysRole();
         role.setCode(request.code());
         role.setName(request.name());
-        role.setRemark(request.remark());
+        role.setDescription(request.description());
         roleMapper.insert(role);
         replacePermissions(role.getId(), request.permissionIds());
         return role.getId();
@@ -97,7 +97,7 @@ public class RoleService {
         }
         role.setCode(request.code());
         role.setName(request.name());
-        role.setRemark(request.remark());
+        role.setDescription(request.description());
         roleMapper.updateById(role);
         if (request.permissionIds() != null) {
             replacePermissions(id, request.permissionIds());
@@ -144,7 +144,7 @@ public class RoleService {
     }
 
     private RoleView toView(SysRole role, List<Long> permissionIds) {
-        return new RoleView(role.getId(), role.getCode(), role.getName(), role.getRemark(),
+        return new RoleView(role.getId(), role.getCode(), role.getName(), role.getDescription(),
                 userRoleMapper.countByRoleId(role.getId()), permissionIds, role.getCreatedTime());
     }
 }

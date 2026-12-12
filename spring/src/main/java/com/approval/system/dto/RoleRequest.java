@@ -16,7 +16,7 @@ public record RoleRequest(
         String name,
 
         @Size(max = 255, message = "备注过长")
-        String remark,
+        String description,
 
         List<Long> permissionIds
 ) {

@@ -27,7 +27,7 @@ public class DepartmentService {
     public List<DepartmentView> list() {
         List<SysDepartment> departments = departmentMapper.selectList(
                 Wrappers.lambdaQuery(SysDepartment.class)
-                        .orderByAsc(SysDepartment::getSortNo)
+                        .orderByAsc(SysDepartment::getOrder)
                         .orderByAsc(SysDepartment::getId));
         Map<Long, SysUser> managers = loadManagers(departments);
         return departments.stream()
@@ -81,8 +81,8 @@ public class DepartmentService {
         department.setCode(request.code());
         department.setName(request.name());
         department.setManagerId(request.managerId());
-        department.setRemark(request.remark());
-        department.setSortNo(request.sortNo() == null ? 0 : request.sortNo());
+        department.setDescription(request.description());
+        department.setOrder(request.order() == null ? 0 : request.order());
         if (request.managerId() != null) {
             SysUser manager = userMapper.selectById(request.managerId());
             if (manager == null) {
@@ -112,8 +112,8 @@ public class DepartmentService {
                 department.getManagerId(),
                 manager == null ? null : manager.getNickname() != null
                         ? manager.getNickname() : manager.getUsername(),
-                department.getRemark(),
-                department.getSortNo(),
+                department.getDescription(),
+                department.getOrder(),
                 departmentMapper.countUsers(department.getId()),
                 department.getCreatedTime());
     }

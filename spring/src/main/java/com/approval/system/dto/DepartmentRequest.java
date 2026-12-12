@@ -17,8 +17,8 @@ public record DepartmentRequest(
         Long managerId,
 
         @Size(max = 255, message = "备注过长")
-        String remark,
+        String description,
 
-        Integer sortNo
+        Integer order
 ) {
 }

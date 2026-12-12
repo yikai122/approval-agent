@@ -8,8 +8,8 @@ public record DepartmentView(
         String name,
         Long managerId,
         String managerName,
-        String remark,
-        Integer sortNo,
+        String description,
+        Integer order,
         long userCount,
         OffsetDateTime createdAt
 ) {

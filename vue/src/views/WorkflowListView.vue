@@ -1,11 +1,14 @@
 <script setup lang="ts">
-import { onMounted, ref } from 'vue'
+import { computed, onMounted, ref } from 'vue'
 import { ElMessage, ElMessageBox } from 'element-plus'
 import { disableWorkflow, fetchWorkflow, fetchWorkflows } from '@/api/workflows'
 import { useAuthStore } from '@/stores/auth'
+import { useViewportWidth } from '@/composables/useViewportWidth'
 import type { WorkflowDetail, WorkflowSummary } from '@/types'
 
 const auth = useAuthStore()
+const viewport = useViewportWidth()
+const showMore = computed(() => viewport.value >= 1200)
 
 const loading = ref(false)
 const rows = ref<WorkflowSummary[]>([])
@@ -85,28 +88,28 @@ onMounted(() => {
 <template>
   <div class="page-card">
     <el-table v-loading="loading" :data="rows" border>
-      <el-table-column prop="code" label="流程编码" min-width="170" />
-      <el-table-column prop="name" label="流程名称" min-width="150" />
-      <el-table-column label="单据类型" width="120">
+      <el-table-column prop="code" label="流程编码" min-width="150" />
+      <el-table-column prop="name" label="流程名称" min-width="130" />
+      <el-table-column label="单据类型" width="100">
         <template #default="{ row }">{{ requestTypeText(row.requestType) }}</template>
       </el-table-column>
-      <el-table-column label="版本" width="80" align="center">
+      <el-table-column label="版本" width="70" align="center">
         <template #default="{ row }">V{{ row.versionNo ?? '-' }}</template>
       </el-table-column>
-      <el-table-column label="节点数" width="80" align="center">
+      <el-table-column v-if="showMore" label="节点数" width="70" align="center">
         <template #default="{ row }">{{ row.nodeCount }}</template>
       </el-table-column>
-      <el-table-column label="发布状态" width="100" align="center">
+      <el-table-column label="发布状态" width="90" align="center">
         <template #default="{ row }">
           <el-tag :type="row.status === 0 ? 'success' : 'info'" size="small">
             {{ row.status === 0 ? '启用' : '停用' }}
           </el-tag>
         </template>
       </el-table-column>
-      <el-table-column label="发布时间" width="170">
+      <el-table-column v-if="showMore" label="发布时间" width="150">
         <template #default="{ row }">{{ formatDateTime(row.publishedAt) }}</template>
       </el-table-column>
-      <el-table-column label="操作" width="150" fixed="right">
+      <el-table-column label="操作" width="130" fixed="right">
         <template #default="{ row }">
           <el-button link type="primary" @click="openDetail(asWorkflow(row))">查看</el-button>
           <el-button
@@ -121,7 +124,7 @@ onMounted(() => {
       </el-table-column>
     </el-table>
 
-    <el-drawer v-model="detailVisible" title="流程模板详情" size="520px">
+    <el-drawer v-model="detailVisible" title="流程定义详情" size="520px">
       <div v-loading="detailLoading" class="detail-body">
         <template v-if="detail">
           <el-descriptions :column="1" border>

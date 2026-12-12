@@ -7,7 +7,7 @@ public record RoleView(
         Long id,
         String code,
         String name,
-        String remark,
+        String description,
         long userCount,
         List<Long> permissionIds,
         OffsetDateTime createdAt

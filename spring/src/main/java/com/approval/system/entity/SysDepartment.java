@@ -2,6 +2,7 @@ package com.approval.system.entity;
 
 import com.approval.common.BaseEntity;
 import com.baomidou.mybatisplus.annotation.IdType;
+import com.baomidou.mybatisplus.annotation.TableField;
 import com.baomidou.mybatisplus.annotation.TableId;
 import com.baomidou.mybatisplus.annotation.TableName;
 import lombok.Data;
@@ -17,6 +18,8 @@ public class SysDepartment extends BaseEntity {
     private String code;
     private String name;
     private Long managerId;
-    private String remark;
-    private Integer sortNo;
+    private String description;
+
+    @TableField("\"order\"")
+    private Integer order;
 }

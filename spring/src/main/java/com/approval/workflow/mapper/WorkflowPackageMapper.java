@@ -11,11 +11,11 @@ public interface WorkflowPackageMapper extends BaseMapper<WorkflowPackage> {
 
     @Select("""
             select * from workflow_package
-             where request_type = #{requestType}
+             where order_type = #{orderType}
                and status = 0
                and is_deleted = false
             """)
-    WorkflowPackage findActiveByRequestType(@Param("requestType") String requestType);
+    WorkflowPackage findActiveByOrderType(@Param("orderType") String orderType);
 
     @Select("""
             select * from workflow_package
