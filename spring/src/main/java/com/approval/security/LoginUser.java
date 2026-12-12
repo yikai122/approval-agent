@@ -9,6 +9,7 @@ import java.io.Serializable;
 import java.util.ArrayList;
 import java.util.Collection;
 import java.util.List;
+import java.util.Objects;
 
 @Getter
 public class LoginUser implements UserDetails, Serializable {
@@ -53,5 +54,25 @@ public class LoginUser implements UserDetails, Serializable {
     @Override
     public boolean isCredentialsNonExpired() {
         return true;
+    }
+
+    /**
+     * SessionRegistry 以 principal 作为 key 统计并发会话，
+     * 必须按用户身份判等，否则每次登录都被当成不同用户，并发上限会失效。
+     */
+    @Override
+    public boolean equals(Object other) {
+        if (this == other) {
+            return true;
+        }
+        if (!(other instanceof LoginUser that)) {
+            return false;
+        }
+        return Objects.equals(id, that.id);
+    }
+
+    @Override
+    public int hashCode() {
+        return Objects.hash(id);
     }
 }

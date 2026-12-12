@@ -224,6 +224,28 @@ class AuthFlowTest {
                 .andExpect(status().isOk());
     }
 
+    @Test
+    void concurrentSessionsAreLimitedToTwo() throws Exception {
+        Browser first = openBrowser();
+        login(first, PASSWORD);
+        Browser second = openBrowser();
+        login(second, PASSWORD);
+        Browser third = openBrowser();
+        login(third, PASSWORD);
+
+        // 最多 2 个：最早的那个被挤掉
+        mockMvc.perform(get("/api/auth/me").session(first.session()))
+                .andExpect(status().isUnauthorized());
+        mockMvc.perform(get("/api/auth/me").session(second.session()))
+                .andExpect(status().isOk());
+        mockMvc.perform(get("/api/auth/me").session(third.session()))
+                .andExpect(status().isOk());
+
+        mockMvc.perform(get("/api/auth/sessions").session(third.session()))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.length()").value(2));
+    }
+
     private void login(Browser browser, String password) throws Exception {
         mockMvc.perform(post("/api/auth/login")
                         .session(browser.session())
