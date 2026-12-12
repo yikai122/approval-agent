@@ -4,19 +4,19 @@ import java.math.BigDecimal;
 import java.time.OffsetDateTime;
 import java.util.List;
 
-public record ApprovalView(
+public record OrderHeaderView(
         Long id,
-        String requestNo,
+        String orderNo,
         String title,
-        String requestType,
-        String content,
-        BigDecimal amount,
+        String orderType,
+        String reason,
+        BigDecimal totalAmount,
         String status,
         String documentStatus,
         Long applicantId,
         String applicantName,
-        Long departmentId,
-        String departmentName,
+        Long deptId,
+        String deptName,
         Integer currentStep,
         Integer totalSteps,
         Long currentApproverId,
@@ -25,7 +25,7 @@ public record ApprovalView(
         OffsetDateTime finishedAt,
         boolean canApprove,
         boolean canWithdraw,
-        List<ApprovalLineView> lines,
-        List<ApprovalStepView> steps
+        List<OrderItemView> items,
+        List<OrderTaskView> tasks
 ) {
 }

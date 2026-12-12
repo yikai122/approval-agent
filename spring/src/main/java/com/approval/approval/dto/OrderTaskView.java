@@ -2,11 +2,11 @@ package com.approval.approval.dto;
 
 import java.time.OffsetDateTime;
 
-public record ApprovalStepView(
+public record OrderTaskView(
         Integer stepNo,
-        String stepName,
-        Long approverId,
-        String approverName,
+        String nodeName,
+        Long assigneeId,
+        String assigneeName,
         String status,
         String comment,
         OffsetDateTime decidedAt

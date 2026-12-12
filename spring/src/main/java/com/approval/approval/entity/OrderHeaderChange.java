@@ -10,23 +10,30 @@ import lombok.Data;
 import lombok.EqualsAndHashCode;
 
 import java.math.BigDecimal;
+import java.time.LocalDate;
+import java.time.OffsetDateTime;
 
 @Data
 @EqualsAndHashCode(callSuper = true)
-@TableName(value = "order_item", autoResultMap = true)
-public class ApprovalRequestLine extends BaseEntity {
+@TableName(value = "order_header_change", autoResultMap = true)
+public class OrderHeaderChange extends BaseEntity {
 
     @TableId(type = IdType.AUTO)
     private Long id;
-    private Long requestRevisionId;
-    private Integer lineNo;
-    private String lineType;
-    private String itemName;
-    private String description;
-    private BigDecimal quantity;
-    private BigDecimal unitPrice;
-    private BigDecimal amount;
-    
+    private Long orderId;
+    private Integer changeNo;
+    private Long deptId;
+    private String title;
+    private String invoiceNo;
+    private LocalDate invoiceDate;
+    private String currency;
+    private BigDecimal totalAmount;
+    private String reason;
+
     @TableField(typeHandler = JsonbStringTypeHandler.class)
     private String businessFields;
+
+    private Boolean isSynthetic;
+    private String datasetVersion;
+    private OffsetDateTime submittedAt;
 }

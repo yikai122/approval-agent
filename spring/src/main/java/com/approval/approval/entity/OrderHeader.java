@@ -12,18 +12,18 @@ import java.time.OffsetDateTime;
 @Data
 @EqualsAndHashCode(callSuper = true)
 @TableName("order_header")
-public class ApprovalRequest extends BaseEntity {
+public class OrderHeader extends BaseEntity {
 
     @TableId(type = IdType.AUTO)
     private Long id;
-    private String requestNo;
-    private String requestType;
+    private String orderNo;
+    private String orderType;
     private String documentStatus;
-    private Long currentRevisionId;
-    private Long applicantUserId;
+    private Long currentChangeId;
+    private Long applicantId;
     private String applicantName;
     private Long deptId;
-    private String departmentName;
+    private String deptName;
     private String status;
     private Integer currentStep;
     private Integer totalSteps;

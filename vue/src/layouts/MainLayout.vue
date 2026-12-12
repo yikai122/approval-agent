@@ -11,8 +11,8 @@ const router = useRouter()
 
 const menus = computed(() =>
   [
-    { path: '/approvals', title: '我的申请', icon: Tickets, permission: 'approval:view' },
-    { path: '/approvals/todo', title: '待我审批', icon: Tickets, permission: 'approval:view' },
+    { path: '/orders', title: '我的申请', icon: Tickets, permission: 'order:view' },
+    { path: '/orders/todo', title: '待我审批', icon: Tickets, permission: 'order:view' },
     { path: '/departments', title: '部门管理', icon: OfficeBuilding, permission: 'system:dept:list' },
     { path: '/users', title: '用户管理', icon: User, permission: 'system:user:list' },
     { path: '/roles', title: '角色管理', icon: Avatar, permission: 'system:role:list' },

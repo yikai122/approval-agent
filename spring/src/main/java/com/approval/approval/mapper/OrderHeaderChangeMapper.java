@@ -1,20 +1,20 @@
 package com.approval.approval.mapper;
 
-import com.approval.approval.entity.ApprovalRequestRevision;
+import com.approval.approval.entity.OrderHeaderChange;
 import com.baomidou.mybatisplus.core.mapper.BaseMapper;
 import org.apache.ibatis.annotations.Mapper;
 import org.apache.ibatis.annotations.Param;
 import org.apache.ibatis.annotations.Select;
 
 @Mapper
-public interface ApprovalRequestRevisionMapper extends BaseMapper<ApprovalRequestRevision> {
+public interface OrderHeaderChangeMapper extends BaseMapper<OrderHeaderChange> {
 
     @Select("""
             select * from order_header_change
-             where request_id = #{requestId}
+             where order_id = #{orderId}
                and is_deleted = false
-             order by revision_no desc
+             order by change_no desc
              limit 1
             """)
-    ApprovalRequestRevision findLatest(@Param("requestId") Long requestId);
+    OrderHeaderChange findLatest(@Param("orderId") Long orderId);
 }

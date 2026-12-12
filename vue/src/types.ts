@@ -107,18 +107,18 @@ export interface DepartmentPayload {
   sortNo?: number
 }
 
-export interface ApprovalStepView {
+export interface OrderTaskView {
   stepNo: number
-  stepName: string
-  approverId: number
-  approverName: string
+  nodeName: string
+  assigneeId: number
+  assigneeName: string
   status: string
   comment?: string
   decidedAt?: string
 }
 
-export interface ApprovalLineView {
-  lineNo: number
+export interface OrderItemView {
+  seqNo: number
   itemName: string
   description?: string
   quantity: number
@@ -126,19 +126,19 @@ export interface ApprovalLineView {
   amount: number
 }
 
-export interface ApprovalView {
+export interface OrderHeaderView {
   id: number
-  requestNo: string
+  orderNo: string
   title: string
-  requestType: string
-  content?: string
-  amount?: number
+  orderType: string
+  reason?: string
+  totalAmount?: number
   status: string
   documentStatus: string
   applicantId: number
   applicantName: string
-  departmentId?: number
-  departmentName?: string
+  deptId?: number
+  deptName?: string
   currentStep: number
   totalSteps: number
   currentApproverId?: number
@@ -147,24 +147,23 @@ export interface ApprovalView {
   finishedAt?: string
   canApprove: boolean
   canWithdraw: boolean
-  lines: ApprovalLineView[]
-  steps: ApprovalStepView[]
+  items: OrderItemView[]
+  tasks: OrderTaskView[]
 }
 
-export interface ApprovalLinePayload {
+export interface OrderItemPayload {
   itemName: string
   description?: string
   quantity: number
   unitPrice: number
 }
 
-export interface ApprovalCreatePayload {
+export interface OrderCreatePayload {
   title: string
-  category?: string
-  content?: string
-  amount?: number
+  orderType: string
+  reason?: string
   invoiceNo?: string
-  lines?: ApprovalLinePayload[]
+  items: OrderItemPayload[]
 }
 
 export interface UserPayload {

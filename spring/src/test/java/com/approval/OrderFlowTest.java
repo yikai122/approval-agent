@@ -32,7 +32,7 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 @SpringBootTest
 @AutoConfigureMockMvc
 @ActiveProfiles("test")
-class ApprovalFlowTest {
+class OrderFlowTest {
 
     private static final String ADMIN_PASSWORD = "TestAdmin@12345";
     private static final String USER_PASSWORD = "TestUser@12345";
@@ -80,29 +80,29 @@ class ApprovalFlowTest {
     void approvalRoutesThroughManagerThenAdmin() throws Exception {
         Fixture fixture = createFixture();
 
-        JsonNode created = postJson(fixture.applicant(), "/api/approvals",
-                Map.of("title", "差旅报销", "category", "EXPENSE", "content", "上海出差 3 天",
-                        "amount", 3200));
+        JsonNode created = postJson(fixture.applicant(), "/api/orders",
+                Map.of("title", "差旅报销", "orderType", "EXPENSE_REIMBURSEMENT", "reason", "上海出差 3 天",
+                        "items", java.util.List.of(java.util.Map.of("itemName", "差旅", "quantity", 1, "unitPrice", 3200))));
         long requestId = created.path("data").asLong();
         assertThat(requestId).isPositive();
 
         // 申请人看不到待办
-        mockMvc.perform(get("/api/approvals/todo").session(fixture.applicant().session()))
+        mockMvc.perform(get("/api/orders/todo").session(fixture.applicant().session()))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.data.total").value(0));
 
         // 主管有待办，并能通过第 1 步
-        mockMvc.perform(get("/api/approvals/todo").session(fixture.manager().session()))
+        mockMvc.perform(get("/api/orders/todo").session(fixture.manager().session()))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.data.total").value(1))
                 .andExpect(jsonPath("$.data.records[0].currentStep").value(1));
 
-        postJson(fixture.manager(), "/api/approvals/" + requestId + "/approve",
+        postJson(fixture.manager(), "/api/orders/" + requestId + "/approve",
                 Map.of("comment", "同意"))
                 .path("code");
 
         // 主管已完成，不能再审
-        mockMvc.perform(post("/api/approvals/" + requestId + "/approve")
+        mockMvc.perform(post("/api/orders/" + requestId + "/approve")
                         .session(fixture.manager().session())
                         .header(fixture.manager().headerName(), fixture.manager().token())
                         .contentType(MediaType.APPLICATION_JSON)
@@ -110,19 +110,19 @@ class ApprovalFlowTest {
                 .andExpect(status().isForbidden());
 
         // 轮到管理员
-        mockMvc.perform(get("/api/approvals/todo").session(admin.session()))
+        mockMvc.perform(get("/api/orders/todo").session(admin.session()))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.data.total").value(1))
                 .andExpect(jsonPath("$.data.records[0].currentStep").value(2));
 
-        postJson(admin, "/api/approvals/" + requestId + "/approve", Map.of("comment", "批准"));
+        postJson(admin, "/api/orders/" + requestId + "/approve", Map.of("comment", "批准"));
 
-        mockMvc.perform(get("/api/approvals/" + requestId).session(fixture.applicant().session()))
+        mockMvc.perform(get("/api/orders/" + requestId).session(fixture.applicant().session()))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.data.status").value("APPROVED"))
-                .andExpect(jsonPath("$.data.steps.length()").value(2))
-                .andExpect(jsonPath("$.data.steps[0].status").value("APPROVED"))
-                .andExpect(jsonPath("$.data.steps[1].status").value("APPROVED"))
+                .andExpect(jsonPath("$.data.tasks.length()").value(2))
+                .andExpect(jsonPath("$.data.tasks[0].status").value("APPROVED"))
+                .andExpect(jsonPath("$.data.tasks[1].status").value("APPROVED"))
                 .andExpect(jsonPath("$.data.finishedAt").exists());
     }
 
@@ -131,7 +131,7 @@ class ApprovalFlowTest {
         Fixture fixture = createFixture();
         long requestId = createRequest(fixture);
 
-        MvcResult result = mockMvc.perform(post("/api/approvals/" + requestId + "/approve")
+        MvcResult result = mockMvc.perform(post("/api/orders/" + requestId + "/approve")
                         .session(fixture.applicant().session())
                         .header(fixture.applicant().headerName(), fixture.applicant().token())
                         .contentType(MediaType.APPLICATION_JSON)
@@ -146,7 +146,7 @@ class ApprovalFlowTest {
         Fixture fixture = createFixture();
         long requestId = createRequest(fixture);
 
-        MvcResult result = mockMvc.perform(post("/api/approvals/" + requestId + "/reject")
+        MvcResult result = mockMvc.perform(post("/api/orders/" + requestId + "/reject")
                         .session(fixture.manager().session())
                         .header(fixture.manager().headerName(), fixture.manager().token())
                         .contentType(MediaType.APPLICATION_JSON)
@@ -155,13 +155,13 @@ class ApprovalFlowTest {
                 .andReturn();
         assertThat(result.getResponse().getContentAsString(StandardCharsets.UTF_8)).contains("驳回必须填写意见");
 
-        postJson(fixture.manager(), "/api/approvals/" + requestId + "/reject",
+        postJson(fixture.manager(), "/api/orders/" + requestId + "/reject",
                 Map.of("comment", "金额超标"));
 
-        mockMvc.perform(get("/api/approvals/" + requestId).session(fixture.applicant().session()))
+        mockMvc.perform(get("/api/orders/" + requestId).session(fixture.applicant().session()))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.data.status").value("REJECTED"))
-                .andExpect(jsonPath("$.data.steps[0].comment").value("金额超标"));
+                .andExpect(jsonPath("$.data.tasks[0].comment").value("金额超标"));
     }
 
     @Test
@@ -169,14 +169,14 @@ class ApprovalFlowTest {
         Fixture fixture = createFixture();
         long requestId = createRequest(fixture);
 
-        postJson(fixture.applicant(), "/api/approvals/" + requestId + "/withdraw", Map.of());
+        postJson(fixture.applicant(), "/api/orders/" + requestId + "/withdraw", Map.of());
 
-        mockMvc.perform(get("/api/approvals/" + requestId).session(fixture.applicant().session()))
+        mockMvc.perform(get("/api/orders/" + requestId).session(fixture.applicant().session()))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.data.status").value("WITHDRAWN"))
-                .andExpect(jsonPath("$.data.steps[0].status").value("SKIPPED"));
+                .andExpect(jsonPath("$.data.tasks[0].status").value("SKIPPED"));
 
-        mockMvc.perform(post("/api/approvals/" + requestId + "/approve")
+        mockMvc.perform(post("/api/orders/" + requestId + "/approve")
                         .session(fixture.manager().session())
                         .header(fixture.manager().headerName(), fixture.manager().token())
                         .contentType(MediaType.APPLICATION_JSON)
@@ -190,7 +190,7 @@ class ApprovalFlowTest {
         long requestId = createRequest(fixture);
 
         Browser stranger = createUser("stranger", "路人甲", null);
-        mockMvc.perform(get("/api/approvals/" + requestId).session(stranger.session()))
+        mockMvc.perform(get("/api/orders/" + requestId).session(stranger.session()))
                 .andExpect(status().isForbidden());
     }
 
@@ -198,26 +198,26 @@ class ApprovalFlowTest {
     void linesProduceTotalAmountAndAreReturned() throws Exception {
         Fixture fixture = createFixture();
 
-        JsonNode created = postJson(fixture.applicant(), "/api/approvals", Map.of(
+        JsonNode created = postJson(fixture.applicant(), "/api/orders", Map.of(
                 "title", "采购服务器与交换机",
-                "category", "PURCHASE",
-                "lines", List.of(
+                "orderType", "PURCHASE",
+                "items", List.of(
                         Map.of("itemName", "服务器", "quantity", 2, "unitPrice", 4300),
                         Map.of("itemName", "交换机", "quantity", 1, "unitPrice", 800))));
         long requestId = created.path("data").asLong();
 
-        mockMvc.perform(get("/api/approvals/" + requestId).session(fixture.applicant().session()))
+        mockMvc.perform(get("/api/orders/" + requestId).session(fixture.applicant().session()))
                 .andExpect(status().isOk())
-                .andExpect(jsonPath("$.data.amount").value(9400.00))
-                .andExpect(jsonPath("$.data.lines.length()").value(2))
-                .andExpect(jsonPath("$.data.lines[0].itemName").value("服务器"))
-                .andExpect(jsonPath("$.data.lines[0].amount").value(8600.00))
-                .andExpect(jsonPath("$.data.requestNo").isNotEmpty());
+                .andExpect(jsonPath("$.data.totalAmount").value(9400.00))
+                .andExpect(jsonPath("$.data.items.length()").value(2))
+                .andExpect(jsonPath("$.data.items[0].itemName").value("服务器"))
+                .andExpect(jsonPath("$.data.items[0].amount").value(8600.00))
+                .andExpect(jsonPath("$.data.orderNo").isNotEmpty());
     }
 
     private long createRequest(Fixture fixture) throws Exception {
-        JsonNode created = postJson(fixture.applicant(), "/api/approvals",
-                Map.of("title", "采购申请", "category", "PURCHASE", "amount", 800));
+        JsonNode created = postJson(fixture.applicant(), "/api/orders",
+                Map.of("title", "采购申请", "orderType", "PURCHASE", "items", java.util.List.of(java.util.Map.of("itemName", "采购项", "quantity", 1, "unitPrice", 800))));
         long id = created.path("data").asLong();
         assertThat(id).isPositive();
         return id;

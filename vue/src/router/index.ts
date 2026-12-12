@@ -19,27 +19,27 @@ const routes: RouteRecordRaw[] = [
   {
     path: '/',
     component: () => import('@/layouts/MainLayout.vue'),
-    redirect: '/approvals',
+    redirect: '/orders',
     children: [
       {
-        path: 'approvals',
-        name: 'approvals-mine',
-        component: () => import('@/views/ApprovalListView.vue'),
+        path: 'orders',
+        name: 'orders-mine',
+        component: () => import('@/views/OrderListView.vue'),
         props: { mode: 'mine' },
-        meta: { title: '我的申请', permission: 'approval:view' },
+        meta: { title: '我的申请', permission: 'order:view' },
       },
       {
-        path: 'approvals/todo',
-        name: 'approvals-todo',
-        component: () => import('@/views/ApprovalListView.vue'),
+        path: 'orders/todo',
+        name: 'orders-todo',
+        component: () => import('@/views/OrderListView.vue'),
         props: { mode: 'todo' },
-        meta: { title: '待我审批', permission: 'approval:view' },
+        meta: { title: '待我审批', permission: 'order:view' },
       },
       {
-        path: 'approvals/:id',
-        name: 'approval-detail',
-        component: () => import('@/views/ApprovalDetailView.vue'),
-        meta: { title: '审批详情', permission: 'approval:view' },
+        path: 'orders/:id',
+        name: 'order-detail',
+        component: () => import('@/views/OrderDetailView.vue'),
+        meta: { title: '审批详情', permission: 'order:view' },
       },
       {
         path: 'departments',
@@ -80,8 +80,8 @@ const router = createRouter({
 
 function firstAccessibleRoute(): string {
   const auth = useAuthStore()
-  if (auth.hasPerm('approval:view')) {
-    return '/approvals'
+  if (auth.hasPerm('order:view')) {
+    return '/orders'
   }
   if (auth.hasPerm('system:user:list')) {
     return '/users'

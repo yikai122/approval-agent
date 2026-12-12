@@ -13,25 +13,28 @@ import java.time.OffsetDateTime;
 
 @Data
 @EqualsAndHashCode(callSuper = true)
-@TableName(value = "work_effort_node", autoResultMap = true)
-public class ApprovalNodeInstance extends BaseEntity {
+@TableName(value = "work_effort_party_assignment", autoResultMap = true)
+public class WorkEffortPartyAssignment extends BaseEntity {
 
     @TableId(type = IdType.AUTO)
     private Long id;
     private Long instanceId;
-    private Long flowVersionId;
-    private Integer flowVersionNo;
-    private Long nodeDefinitionId;
-    private String nodeCode;
-    private String nodeType;
-    private String nodeName;
-    private Long requestRevisionId;
+    private Long nodeInstanceId;
+    private Long changeId;
+    private Long decisionId;
+    private String creationReason;
+    private String handoffSummary;
+    private String summarySource;
+    private String summaryVersion;
     private Integer roundNo;
-    private String completionMode;
-    private String state;
-    private OffsetDateTime startedAt;
-    private OffsetDateTime finishedAt;
-    
+    private Long assigneeUserId;
+    private String assigneeName;
+
     @TableField(typeHandler = JsonbStringTypeHandler.class)
-    private String resultSummary;
+    private String assigneeSnapshot;
+
+    private String status;
+    private String closeReason;
+    private Integer actionVersion;
+    private OffsetDateTime completedAt;
 }

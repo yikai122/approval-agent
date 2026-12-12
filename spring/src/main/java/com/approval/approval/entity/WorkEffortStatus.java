@@ -10,14 +10,14 @@ import lombok.EqualsAndHashCode;
 @Data
 @EqualsAndHashCode(callSuper = true)
 @TableName("work_effort_status")
-public class ApprovalActionRecord extends BaseEntity {
+public class WorkEffortStatus extends BaseEntity {
 
     @TableId(type = IdType.AUTO)
     private Long id;
     private Long instanceId;
     private Long nodeInstanceId;
     private Long taskId;
-    private Long requestRevisionId;
+    private Long changeId;
     private String actorType;
     private String actorId;
     private Long operatorUserId;

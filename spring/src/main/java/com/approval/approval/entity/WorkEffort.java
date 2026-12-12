@@ -14,28 +14,30 @@ import java.time.OffsetDateTime;
 @Data
 @EqualsAndHashCode(callSuper = true)
 @TableName(value = "work_effort", autoResultMap = true)
-public class ApprovalInstance extends BaseEntity {
+public class WorkEffort extends BaseEntity {
 
     @TableId(type = IdType.AUTO)
     private Long id;
-    private Long requestId;
+    private Long orderId;
     private Long flowVersionId;
     private String flowCode;
     private Integer flowVersionNo;
-    
+
     @TableField(typeHandler = JsonbStringTypeHandler.class)
     private String flowDefinitionSnapshot;
+
     private String currentState;
     private Long currentNodeInstanceId;
     private Integer stateVersion;
     private String currentNodeCode;
-    private Long currentRequestRevisionId;
+    private Long currentChangeId;
     private Integer roundNo;
     private OffsetDateTime deadlineAt;
     private String terminalReason;
-    
+
     @TableField(typeHandler = JsonbStringTypeHandler.class)
     private String variables;
+
     private OffsetDateTime startedAt;
     private OffsetDateTime closedAt;
 }

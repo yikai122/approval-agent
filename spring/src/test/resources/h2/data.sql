@@ -15,9 +15,9 @@ values ('system:user:list', '用户-查询', 'API'),
        ('system:dept:create', '部门-新增', 'API'),
        ('system:dept:update', '部门-修改', 'API'),
        ('system:dept:delete', '部门-删除', 'API'),
-       ('approval:create', '审批单-提交', 'API'),
-       ('approval:view', '审批单-查看', 'API'),
-       ('approval:approve', '审批单-审批', 'API');
+       ('order:create', '审批单-提交', 'API'),
+       ('order:view', '审批单-查看', 'API'),
+       ('order:approve', '审批单-审批', 'API');
 
 insert into sys_role_permissions (role_id, permission_id)
 select r.id, p.id
@@ -31,4 +31,4 @@ from sys_role r
          cross join sys_permission p
 where r.code = 'USER'
   and p.code in ('system:user:list', 'system:role:list',
-                 'approval:create', 'approval:view', 'approval:approve');
+                 'order:create', 'order:view', 'order:approve');

@@ -202,34 +202,35 @@
 
 约束：编码大写字母开头；部门下仍有用户时不可删除。
 
-## 审批单
+## 单据与审批
 
 | 方法 | 路径 | 权限 | 说明 |
 |---|---|---|---|
-| POST | `/api/approvals` | `approval:create` | 提交申请 |
-| GET | `/api/approvals?page=&size=&status=` | `approval:view` | 我的申请 |
-| GET | `/api/approvals/todo?page=&size=` | `approval:view` | 待我审批 |
-| GET | `/api/approvals/{id}` | `approval:view` | 详情（申请人/审批人/管理员可见） |
-| POST | `/api/approvals/{id}/approve` | `approval:approve` | 通过 |
-| POST | `/api/approvals/{id}/reject` | `approval:approve` | 驳回，意见必填 |
-| POST | `/api/approvals/{id}/withdraw` | `approval:view` | 撤回，仅申请人 |
+| POST | `/api/orders` | `order:create` | 提交单据 |
+| GET | `/api/orders?page=&size=&status=` | `order:view` | 我的申请 |
+| GET | `/api/orders/todo?page=&size=` | `order:view` | 待我审批 |
+| GET | `/api/orders/{id}` | `order:view` | 详情（申请人/审批人/管理员可见） |
+| POST | `/api/orders/{id}/approve` | `order:approve` | 通过 |
+| POST | `/api/orders/{id}/reject` | `order:approve` | 驳回，意见必填 |
+| POST | `/api/orders/{id}/withdraw` | `order:view` | 撤回，仅申请人 |
 
 提交：
 
 ```json
 {
   "title": "采购服务器与交换机",
-  "category": "PURCHASE",
-  "content": "机房扩容",
-  "lines": [
+  "orderType": "PURCHASE",
+  "reason": "机房扩容",
+  "items": [
     { "itemName": "服务器", "quantity": 2, "unitPrice": 4300 },
     { "itemName": "交换机", "quantity": 1, "unitPrice": 800 }
   ]
 }
 ```
 
-- `lines` 可选；传了则金额按 `quantity × unitPrice` 汇总，不传则用 `amount` 生成一条隐式明细。
-- 单据号 `requestNo` 由服务端生成，形如 `AP20261212231942D6A6`。
+- `orderType` 取值 `PURCHASE`（采购）或 `EXPENSE_REIMBURSEMENT`（费用报销）。
+- `items` 必填，金额由服务端按 `quantity × unitPrice` 汇总。
+- 单据号 `orderNo` 由服务端生成，形如 `SO202612130012144D72`。
 
 状态机：
 
@@ -238,10 +239,10 @@ PENDING → APPROVED / REJECTED / WITHDRAWN
 ```
 
 审批链路：部门主管 → 系统管理员。若申请人本人就是某一级审批人，该级自动跳过；
-链路在提交时固化到 `approval_step`，审批过程中主管变更不影响已有单据。
+链路在提交时固化到 `work_effort_node` 与 `work_effort_party_assignment`，审批过程中主管变更不影响已有单据。
 
-详情响应包含 `requestNo`、`lines`（明细行：项目、数量、单价、小计）、`steps`
-（每步的审批人、状态、意见、时间）与 `canApprove` / `canWithdraw`。
+详情响应包含 `orderNo`、`totalAmount`、`items`（明细：`seqNo/itemName/quantity/unitPrice/amount`）、
+`tasks`（每步：`stepNo/nodeName/assigneeName/status/comment/decidedAt`）与 `canApprove` / `canWithdraw`。
 
 单据结构（表名复用 OFBiz 实体名）：
 `order_header` 存身份与状态，内容在 `order_header_change`，行项目在 `order_item`；

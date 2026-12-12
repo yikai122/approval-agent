@@ -3,14 +3,9 @@ import { computed, onMounted, reactive, ref } from 'vue'
 import { useRouter } from 'vue-router'
 import { ElMessage, ElMessageBox, type FormInstance, type FormRules } from 'element-plus'
 import { Plus, Search } from '@element-plus/icons-vue'
-import {
-  createApproval,
-  fetchMyApprovals,
-  fetchTodoApprovals,
-  withdrawApproval,
-} from '@/api/approvals'
+import { createOrder, fetchMyOrders, fetchTodoOrders, withdrawOrder } from '@/api/orders'
 import { useAuthStore } from '@/stores/auth'
-import type { ApprovalCreatePayload, ApprovalLinePayload, ApprovalView } from '@/types'
+import type { OrderCreatePayload, OrderHeaderView, OrderItemPayload } from '@/types'
 
 const props = withDefaults(defineProps<{ mode?: 'mine' | 'todo' }>(), { mode: 'mine' })
 
@@ -19,7 +14,7 @@ const auth = useAuthStore()
 
 const loading = ref(false)
 const saving = ref(false)
-const rows = ref<ApprovalView[]>([])
+const rows = ref<OrderHeaderView[]>([])
 const total = ref(0)
 const page = ref(1)
 const size = ref(10)
@@ -27,38 +22,16 @@ const status = ref('')
 
 const dialogVisible = ref(false)
 const formRef = ref<FormInstance>()
-const form = reactive<ApprovalCreatePayload>({
+const form = reactive<OrderCreatePayload>({
   title: '',
-  category: 'GENERAL',
-  content: '',
-  lines: [],
+  orderType: 'PURCHASE',
+  reason: '',
+  items: [],
 })
 
 const rules: FormRules = {
   title: [{ required: true, message: '请输入标题', trigger: 'blur' }],
-}
-
-const totalAmount = computed(() =>
-  (form.lines ?? []).reduce((sum, line) => sum + (line.quantity || 0) * (line.unitPrice || 0), 0),
-)
-
-function addLine() {
-  if (!form.lines) {
-    form.lines = []
-  }
-  form.lines.push({ itemName: '', description: '', quantity: 1, unitPrice: 0 })
-}
-
-function removeLine(index: number) {
-  form.lines?.splice(index, 1)
-}
-
-function lineAmount(line: ApprovalLinePayload): number {
-  return (line.quantity || 0) * (line.unitPrice || 0)
-}
-
-function asLine(row: unknown): ApprovalLinePayload {
-  return row as ApprovalLinePayload
+  orderType: [{ required: true, message: '请选择单据类型', trigger: 'change' }],
 }
 
 const isTodo = computed(() => props.mode === 'todo')
@@ -70,12 +43,14 @@ const statusMeta: Record<string, { text: string; type: 'success' | 'info' | 'war
   WITHDRAWN: { text: '已撤回', type: 'info' },
 }
 
-const categoryOptions = [
-  { value: 'GENERAL', label: '通用审批' },
-  { value: 'EXPENSE', label: '费用报销' },
+const orderTypeOptions = [
   { value: 'PURCHASE', label: '采购申请' },
-  { value: 'LEAVE', label: '请假申请' },
+  { value: 'EXPENSE_REIMBURSEMENT', label: '费用报销' },
 ]
+
+const totalAmount = computed(() =>
+  (form.items ?? []).reduce((sum, item) => sum + (item.quantity || 0) * (item.unitPrice || 0), 0),
+)
 
 function statusText(value: string): string {
   return statusMeta[value]?.text ?? value
@@ -85,8 +60,8 @@ function statusType(value: string): 'success' | 'info' | 'warning' | 'danger' {
   return statusMeta[value]?.type ?? 'info'
 }
 
-function categoryText(value: string): string {
-  return categoryOptions.find((item) => item.value === value)?.label ?? value
+function orderTypeText(value: string): string {
+  return orderTypeOptions.find((item) => item.value === value)?.label ?? value
 }
 
 function formatDateTime(value?: string): string {
@@ -101,16 +76,35 @@ function formatAmount(value?: number): string {
   return value == null ? '-' : value.toFixed(2)
 }
 
-function asApproval(row: unknown): ApprovalView {
-  return row as ApprovalView
+function asOrder(row: unknown): OrderHeaderView {
+  return row as OrderHeaderView
+}
+
+function itemAmount(item: OrderItemPayload): number {
+  return (item.quantity || 0) * (item.unitPrice || 0)
+}
+
+function asItem(row: unknown): OrderItemPayload {
+  return row as OrderItemPayload
+}
+
+function addItem() {
+  if (!form.items) {
+    form.items = []
+  }
+  form.items.push({ itemName: '', description: '', quantity: 1, unitPrice: 0 })
+}
+
+function removeItem(index: number) {
+  form.items?.splice(index, 1)
 }
 
 async function load() {
   loading.value = true
   try {
     const result = isTodo.value
-      ? await fetchTodoApprovals({ page: page.value, size: size.value })
-      : await fetchMyApprovals({
+      ? await fetchTodoOrders({ page: page.value, size: size.value })
+      : await fetchMyOrders({
           page: page.value,
           size: size.value,
           status: status.value || undefined,
@@ -126,9 +120,9 @@ async function load() {
 
 function openCreate() {
   form.title = ''
-  form.category = 'GENERAL'
-  form.content = ''
-  form.lines = [{ itemName: '', description: '', quantity: 1, unitPrice: 0 }]
+  form.orderType = 'PURCHASE'
+  form.reason = ''
+  form.items = [{ itemName: '', description: '', quantity: 1, unitPrice: 0 }]
   formRef.value?.clearValidate()
   dialogVisible.value = true
 }
@@ -141,28 +135,28 @@ async function save() {
   if (!valid) {
     return
   }
-  const lines = (form.lines ?? []).filter((line) => line.itemName.trim().length > 0)
-  if (lines.length === 0) {
+  const items = (form.items ?? []).filter((item) => item.itemName.trim().length > 0)
+  if (items.length === 0) {
     ElMessage.warning('请至少填写一条明细')
     return
   }
   saving.value = true
   try {
-    const id = await createApproval({
+    const id = await createOrder({
       title: form.title,
-      category: form.category,
-      content: form.content || undefined,
-      lines: lines.map((line) => ({
-        itemName: line.itemName,
-        description: line.description || undefined,
-        quantity: line.quantity,
-        unitPrice: line.unitPrice,
+      orderType: form.orderType,
+      reason: form.reason || undefined,
+      items: items.map((item) => ({
+        itemName: item.itemName,
+        description: item.description || undefined,
+        quantity: item.quantity,
+        unitPrice: item.unitPrice,
       })),
     })
     ElMessage.success('已提交')
     dialogVisible.value = false
     await load()
-    void router.push(`/approvals/${id}`)
+    void router.push(`/orders/${id}`)
   } catch (error) {
     ElMessage.error((error as Error).message)
   } finally {
@@ -170,7 +164,7 @@ async function save() {
   }
 }
 
-async function withdraw(row: ApprovalView) {
+async function withdraw(row: OrderHeaderView) {
   try {
     await ElMessageBox.confirm(`确定撤回「${row.title}」吗？撤回后不可继续审批。`, '撤回确认', {
       type: 'warning',
@@ -181,7 +175,7 @@ async function withdraw(row: ApprovalView) {
     return
   }
   try {
-    await withdrawApproval(row.id)
+    await withdrawOrder(row.id)
     ElMessage.success('已撤回')
     await load()
   } catch (error) {
@@ -229,7 +223,7 @@ onMounted(() => {
       <el-button :icon="Search" @click="search">刷新</el-button>
       <div class="spacer" />
       <el-button
-        v-if="!isTodo && auth.hasPerm('approval:create')"
+        v-if="!isTodo && auth.hasPerm('order:create')"
         type="primary"
         :icon="Plus"
         @click="openCreate"
@@ -239,14 +233,14 @@ onMounted(() => {
     </div>
 
     <el-table v-loading="loading" :data="rows" border>
-      <el-table-column prop="requestNo" label="单号" min-width="205" />
+      <el-table-column prop="orderNo" label="单号" min-width="205" />
       <el-table-column prop="title" label="标题" min-width="180" />
       <el-table-column v-if="isTodo" prop="applicantName" label="申请人" min-width="110" />
-      <el-table-column prop="departmentName" label="部门" min-width="110">
-        <template #default="{ row }">{{ row.departmentName || '-' }}</template>
+      <el-table-column prop="deptName" label="部门" min-width="110">
+        <template #default="{ row }">{{ row.deptName || '-' }}</template>
       </el-table-column>
       <el-table-column label="金额" width="110" align="right">
-        <template #default="{ row }">{{ formatAmount(row.amount) }}</template>
+        <template #default="{ row }">{{ formatAmount(row.totalAmount) }}</template>
       </el-table-column>
       <el-table-column label="状态" width="90" align="center">
         <template #default="{ row }">
@@ -263,13 +257,8 @@ onMounted(() => {
       </el-table-column>
       <el-table-column label="操作" width="150" fixed="right">
         <template #default="{ row }">
-          <el-button link type="primary" @click="router.push(`/approvals/${row.id}`)">详情</el-button>
-          <el-button
-            v-if="row.canWithdraw"
-            link
-            type="warning"
-            @click="withdraw(asApproval(row))"
-          >
+          <el-button link type="primary" @click="router.push(`/orders/${row.id}`)">详情</el-button>
+          <el-button v-if="row.canWithdraw" link type="warning" @click="withdraw(asOrder(row))">
             撤回
           </el-button>
         </template>
@@ -288,15 +277,15 @@ onMounted(() => {
       />
     </div>
 
-    <el-dialog v-model="dialogVisible" title="新建申请" width="560px" destroy-on-close>
+    <el-dialog v-model="dialogVisible" title="新建申请" width="620px" destroy-on-close>
       <el-form ref="formRef" :model="form" :rules="rules" label-width="88px">
         <el-form-item label="标题" prop="title">
           <el-input v-model="form.title" maxlength="200" />
         </el-form-item>
-        <el-form-item label="类型">
-          <el-select v-model="form.category" style="width: 100%">
+        <el-form-item label="类型" prop="orderType">
+          <el-select v-model="form.orderType" style="width: 100%">
             <el-option
-              v-for="item in categoryOptions"
+              v-for="item in orderTypeOptions"
               :key="item.value"
               :label="item.label"
               :value="item.value"
@@ -304,11 +293,11 @@ onMounted(() => {
           </el-select>
         </el-form-item>
         <el-form-item label="说明">
-          <el-input v-model="form.content" type="textarea" :rows="3" maxlength="2000" show-word-limit />
+          <el-input v-model="form.reason" type="textarea" :rows="3" maxlength="2000" show-word-limit />
         </el-form-item>
         <el-form-item label="明细">
           <div class="line-editor">
-            <el-table :data="form.lines ?? []" border size="small">
+            <el-table :data="form.items ?? []" border size="small">
               <el-table-column label="项目" min-width="140">
                 <template #default="{ row }">
                   <el-input v-model="row.itemName" placeholder="如 服务器" />
@@ -325,16 +314,16 @@ onMounted(() => {
                 </template>
               </el-table-column>
               <el-table-column label="小计" width="110" align="right">
-                <template #default="{ row }">{{ lineAmount(asLine(row)).toFixed(2) }}</template>
+                <template #default="{ row }">{{ itemAmount(asItem(row)).toFixed(2) }}</template>
               </el-table-column>
               <el-table-column label="" width="60" align="center">
                 <template #default="{ $index }">
-                  <el-button link type="danger" @click="removeLine($index)">删除</el-button>
+                  <el-button link type="danger" @click="removeItem($index)">删除</el-button>
                 </template>
               </el-table-column>
             </el-table>
             <div class="line-footer">
-              <el-button size="small" @click="addLine">添加明细</el-button>
+              <el-button size="small" @click="addItem">添加明细</el-button>
               <span class="muted">合计：{{ totalAmount.toFixed(2) }}</span>
             </div>
           </div>

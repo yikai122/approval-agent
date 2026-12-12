@@ -1,6 +1,6 @@
 package com.approval.approval.mapper;
 
-import com.approval.approval.entity.ApprovalTask;
+import com.approval.approval.entity.WorkEffortPartyAssignment;
 import com.baomidou.mybatisplus.core.mapper.BaseMapper;
 import org.apache.ibatis.annotations.Mapper;
 import org.apache.ibatis.annotations.Param;
@@ -9,7 +9,7 @@ import org.apache.ibatis.annotations.Select;
 import java.util.List;
 
 @Mapper
-public interface ApprovalTaskMapper extends BaseMapper<ApprovalTask> {
+public interface WorkEffortPartyAssignmentMapper extends BaseMapper<WorkEffortPartyAssignment> {
 
     @Select("""
             select * from work_effort_party_assignment
@@ -17,7 +17,7 @@ public interface ApprovalTaskMapper extends BaseMapper<ApprovalTask> {
                and is_deleted = false
              order by id
             """)
-    List<ApprovalTask> findByNode(@Param("nodeInstanceId") Long nodeInstanceId);
+    List<WorkEffortPartyAssignment> findByNode(@Param("nodeInstanceId") Long nodeInstanceId);
 
     @Select("""
             select * from work_effort_party_assignment
@@ -25,7 +25,7 @@ public interface ApprovalTaskMapper extends BaseMapper<ApprovalTask> {
                and is_deleted = false
              order by id
             """)
-    List<ApprovalTask> findByInstance(@Param("instanceId") Long instanceId);
+    List<WorkEffortPartyAssignment> findByInstance(@Param("instanceId") Long instanceId);
 
     @Select("""
             select * from work_effort_party_assignment
@@ -34,6 +34,6 @@ public interface ApprovalTaskMapper extends BaseMapper<ApprovalTask> {
                and status = 'PENDING'
                and is_deleted = false
             """)
-    ApprovalTask findPending(@Param("nodeInstanceId") Long nodeInstanceId,
-                             @Param("assigneeId") Long assigneeId);
+    WorkEffortPartyAssignment findPending(@Param("nodeInstanceId") Long nodeInstanceId,
+                                          @Param("assigneeId") Long assigneeId);
 }

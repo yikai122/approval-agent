@@ -7,7 +7,7 @@ import jakarta.validation.constraints.Size;
 
 import java.math.BigDecimal;
 
-public record ApprovalLineRequest(
+public record OrderItemRequest(
         @NotBlank(message = "请输入项目名称")
         @Size(max = 255, message = "项目名称过长")
         String itemName,

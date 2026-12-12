@@ -2,8 +2,8 @@ package com.approval.approval.dto;
 
 import java.math.BigDecimal;
 
-public record ApprovalLineView(
-        Integer lineNo,
+public record OrderItemView(
+        Integer seqNo,
         String itemName,
         String description,
         BigDecimal quantity,

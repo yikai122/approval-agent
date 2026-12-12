@@ -1,23 +1,17 @@
 <script setup lang="ts">
-import { computed, onMounted, reactive, ref } from 'vue'
+import { computed, onMounted, ref } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { ElMessage, ElMessageBox } from 'element-plus'
 import { ArrowLeft } from '@element-plus/icons-vue'
-import {
-  approveApproval,
-  fetchApproval,
-  rejectApproval,
-  withdrawApproval,
-} from '@/api/approvals'
-import type { ApprovalView } from '@/types'
+import { approveOrder, fetchOrder, rejectOrder, withdrawOrder } from '@/api/orders'
+import type { OrderHeaderView } from '@/types'
 
 const route = useRoute()
 const router = useRouter()
 
 const loading = ref(false)
 const saving = ref(false)
-const approval = ref<ApprovalView | null>(null)
-const comment = reactive({ value: '' })
+const order = ref<OrderHeaderView | null>(null)
 
 const id = computed(() => Number(route.params.id))
 
@@ -28,7 +22,7 @@ const statusMeta: Record<string, { text: string; type: 'success' | 'info' | 'war
   WITHDRAWN: { text: '已撤回', type: 'info' },
 }
 
-const stepMeta: Record<string, { text: string; type: 'success' | 'info' | 'warning' | 'danger' }> = {
+const taskMeta: Record<string, { text: string; type: 'success' | 'info' | 'warning' | 'danger' }> = {
   PENDING: { text: '待处理', type: 'warning' },
   APPROVED: { text: '已通过', type: 'success' },
   REJECTED: { text: '已驳回', type: 'danger' },
@@ -43,12 +37,12 @@ function statusType(value?: string): 'success' | 'info' | 'warning' | 'danger' {
   return value ? statusMeta[value]?.type ?? 'info' : 'info'
 }
 
-function stepText(value: string): string {
-  return stepMeta[value]?.text ?? value
+function taskText(value: string): string {
+  return taskMeta[value]?.text ?? value
 }
 
-function stepType(value: string): 'success' | 'info' | 'warning' | 'danger' {
-  return stepMeta[value]?.type ?? 'info'
+function taskType(value: string): 'success' | 'info' | 'warning' | 'danger' {
+  return taskMeta[value]?.type ?? 'info'
 }
 
 function formatDateTime(value?: string): string {
@@ -59,10 +53,20 @@ function formatDateTime(value?: string): string {
   return Number.isNaN(date.getTime()) ? '-' : date.toLocaleString('zh-CN')
 }
 
+function orderTypeText(value?: string): string {
+  if (value === 'PURCHASE') {
+    return '采购申请'
+  }
+  if (value === 'EXPENSE_REIMBURSEMENT') {
+    return '费用报销'
+  }
+  return value || '-'
+}
+
 async function load() {
   loading.value = true
   try {
-    approval.value = await fetchApproval(id.value)
+    order.value = await fetchOrder(id.value)
   } catch (error) {
     ElMessage.error((error as Error).message)
   } finally {
@@ -71,7 +75,7 @@ async function load() {
 }
 
 async function approve() {
-  if (!approval.value) {
+  if (!order.value) {
     return
   }
   let text = ''
@@ -88,7 +92,7 @@ async function approve() {
   }
   saving.value = true
   try {
-    await approveApproval(approval.value.id, text || undefined)
+    await approveOrder(order.value.id, text || undefined)
     ElMessage.success('已通过')
     await load()
   } catch (error) {
@@ -99,7 +103,7 @@ async function approve() {
 }
 
 async function reject() {
-  if (!approval.value) {
+  if (!order.value) {
     return
   }
   let text = ''
@@ -117,7 +121,7 @@ async function reject() {
   }
   saving.value = true
   try {
-    await rejectApproval(approval.value.id, text)
+    await rejectOrder(order.value.id, text)
     ElMessage.success('已驳回')
     await load()
   } catch (error) {
@@ -128,7 +132,7 @@ async function reject() {
 }
 
 async function withdraw() {
-  if (!approval.value) {
+  if (!order.value) {
     return
   }
   try {
@@ -142,7 +146,7 @@ async function withdraw() {
   }
   saving.value = true
   try {
-    await withdrawApproval(approval.value.id)
+    await withdrawOrder(order.value.id)
     ElMessage.success('已撤回')
     await load()
   } catch (error) {
@@ -158,72 +162,54 @@ onMounted(() => {
 </script>
 
 <template>
-  <div v-loading="loading" class="approval-detail">
+  <div v-loading="loading" class="order-detail">
     <div class="detail-head">
       <el-button link :icon="ArrowLeft" @click="router.back()">返回</el-button>
-      <h2>{{ approval?.title || '审批详情' }}</h2>
-      <el-tag v-if="approval" :type="statusType(approval.status)" size="small">
-        {{ statusText(approval.status) }}
+      <h2>{{ order?.title || '单据详情' }}</h2>
+      <el-tag v-if="order" :type="statusType(order.status)" size="small">
+        {{ statusText(order.status) }}
       </el-tag>
       <div class="spacer" />
-      <template v-if="approval">
-        <el-button
-          v-if="approval.canApprove"
-          type="primary"
-          :loading="saving"
-          @click="approve"
-        >
+      <template v-if="order">
+        <el-button v-if="order.canApprove" type="primary" :loading="saving" @click="approve">
           通过
         </el-button>
-        <el-button
-          v-if="approval.canApprove"
-          type="danger"
-          plain
-          :loading="saving"
-          @click="reject"
-        >
+        <el-button v-if="order.canApprove" type="danger" plain :loading="saving" @click="reject">
           驳回
         </el-button>
-        <el-button
-          v-if="approval.canWithdraw"
-          type="warning"
-          plain
-          :loading="saving"
-          @click="withdraw"
-        >
+        <el-button v-if="order.canWithdraw" type="warning" plain :loading="saving" @click="withdraw">
           撤回
         </el-button>
       </template>
     </div>
 
-    <el-card v-if="approval" shadow="never" class="block">
+    <el-card v-if="order" shadow="never" class="block">
       <el-descriptions :column="2" border>
-        <el-descriptions-item label="单号">{{ approval.requestNo }}</el-descriptions-item>
-        <el-descriptions-item label="申请人">{{ approval.applicantName }}</el-descriptions-item>
-        <el-descriptions-item label="部门">{{ approval.departmentName || '-' }}</el-descriptions-item>
+        <el-descriptions-item label="单号">{{ order.orderNo }}</el-descriptions-item>
+        <el-descriptions-item label="类型">{{ orderTypeText(order.orderType) }}</el-descriptions-item>
+        <el-descriptions-item label="申请人">{{ order.applicantName }}</el-descriptions-item>
+        <el-descriptions-item label="部门">{{ order.deptName || '-' }}</el-descriptions-item>
         <el-descriptions-item label="金额">
-          {{ approval.amount == null ? '-' : approval.amount.toFixed(2) }}
+          {{ order.totalAmount == null ? '-' : order.totalAmount.toFixed(2) }}
         </el-descriptions-item>
         <el-descriptions-item label="进度">
-          第 {{ approval.currentStep }}/{{ approval.totalSteps }} 步
-          <span v-if="approval.currentApproverName" class="muted">
-            （当前：{{ approval.currentApproverName }}）
+          第 {{ order.currentStep }}/{{ order.totalSteps }} 步
+          <span v-if="order.currentApproverName" class="muted">
+            （当前：{{ order.currentApproverName }}）
           </span>
         </el-descriptions-item>
-        <el-descriptions-item label="提交时间">{{ formatDateTime(approval.submittedAt) }}</el-descriptions-item>
-        <el-descriptions-item label="结束时间">{{ formatDateTime(approval.finishedAt) }}</el-descriptions-item>
-        <el-descriptions-item label="说明" :span="2">
-          {{ approval.content || '-' }}
-        </el-descriptions-item>
+        <el-descriptions-item label="提交时间">{{ formatDateTime(order.submittedAt) }}</el-descriptions-item>
+        <el-descriptions-item label="结束时间">{{ formatDateTime(order.finishedAt) }}</el-descriptions-item>
+        <el-descriptions-item label="说明" :span="2">{{ order.reason || '-' }}</el-descriptions-item>
       </el-descriptions>
     </el-card>
 
-    <el-card v-if="approval && approval.lines.length" shadow="never" class="block">
+    <el-card v-if="order && order.items.length" shadow="never" class="block">
       <template #header>
         <span>明细</span>
       </template>
-      <el-table :data="approval.lines" border size="small">
-        <el-table-column prop="lineNo" label="#" width="60" align="center" />
+      <el-table :data="order.items" border size="small">
+        <el-table-column prop="seqNo" label="#" width="60" align="center" />
         <el-table-column prop="itemName" label="项目" min-width="160">
           <template #default="{ row }">
             {{ row.itemName }}
@@ -240,23 +226,23 @@ onMounted(() => {
       </el-table>
     </el-card>
 
-    <el-card v-if="approval" shadow="never" class="block">
+    <el-card v-if="order" shadow="never" class="block">
       <template #header>
         <span>审批记录</span>
       </template>
       <el-timeline>
         <el-timeline-item
-          v-for="step in approval.steps"
-          :key="step.stepNo"
-          :timestamp="formatDateTime(step.decidedAt)"
-          :type="stepType(step.status)"
+          v-for="task in order.tasks"
+          :key="task.stepNo"
+          :timestamp="formatDateTime(task.decidedAt)"
+          :type="taskType(task.status)"
         >
           <div class="step-line">
-            <strong>第 {{ step.stepNo }} 步 · {{ step.stepName }}</strong>
-            <span class="muted">{{ step.approverName }}</span>
-            <el-tag :type="stepType(step.status)" size="small">{{ stepText(step.status) }}</el-tag>
+            <strong>第 {{ task.stepNo }} 步 · {{ task.nodeName }}</strong>
+            <span class="muted">{{ task.assigneeName }}</span>
+            <el-tag :type="taskType(task.status)" size="small">{{ taskText(task.status) }}</el-tag>
           </div>
-          <div v-if="step.comment" class="step-comment">{{ step.comment }}</div>
+          <div v-if="task.comment" class="step-comment">{{ task.comment }}</div>
         </el-timeline-item>
       </el-timeline>
     </el-card>
@@ -264,7 +250,7 @@ onMounted(() => {
 </template>
 
 <style scoped>
-.approval-detail {
+.order-detail {
   display: flex;
   flex-direction: column;
   gap: 16px;
