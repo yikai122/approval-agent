@@ -42,3 +42,6 @@ Thumbs.db
 *.key
 *.p12
 *.jks
+
+# 本地外部参考资料，只留本地，不提交、不推送
+docs/external/

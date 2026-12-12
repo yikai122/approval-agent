@@ -27,7 +27,7 @@ public interface SysUserRoleMapper {
             <script>
             select ur.user_id as userId, r.id as id, r.code as code, r.name as name
               from sys_user_role ur
-              join sys_role r on r.id = ur.role_id and r.deleted = 0
+              join sys_role r on r.id = ur.role_id and r.is_deleted = false
              where ur.user_id in
              <foreach collection="userIds" item="userId" open="(" separator="," close=")">#{userId}</foreach>
              order by ur.user_id, r.id

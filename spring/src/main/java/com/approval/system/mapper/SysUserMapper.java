@@ -12,17 +12,17 @@ import java.time.OffsetDateTime;
 @Mapper
 public interface SysUserMapper extends BaseMapper<SysUser> {
 
-    @Select("select * from sys_user where username = #{username} and deleted = 0")
+    @Select("select * from sys_user where username = #{username} and is_deleted = false")
     SysUser findByUsername(@Param("username") String username);
 
-    @Update("update sys_user set failed_attempts = failed_attempts + 1, updated_at = now() where id = #{id}")
+    @Update("update sys_user set failed_attempts = failed_attempts + 1, updated_time = now() where id = #{id}")
     int incrementFailedAttempts(@Param("id") Long id);
 
     @Update("""
             update sys_user
                set locked_until = #{lockedUntil},
                    failed_attempts = 0,
-                   updated_at = now()
+                   updated_time = now()
              where id = #{id}
             """)
     int lockAccount(@Param("id") Long id, @Param("lockedUntil") OffsetDateTime lockedUntil);
@@ -32,7 +32,7 @@ public interface SysUserMapper extends BaseMapper<SysUser> {
                set failed_attempts = 0,
                    locked_until = null,
                    last_login_at = now(),
-                   updated_at = now()
+                   updated_time = now()
              where id = #{id}
             """)
     int markLoginSuccess(@Param("id") Long id);
@@ -42,12 +42,12 @@ public interface SysUserMapper extends BaseMapper<SysUser> {
                set mfa_enabled = #{enabled},
                    mfa_secret = #{secret},
                    mfa_last_window = null,
-                   updated_at = now()
+                   updated_time = now()
              where id = #{id}
             """)
     int updateMfa(@Param("id") Long id, @Param("enabled") boolean enabled, @Param("secret") String secret);
 
-    @Update("update sys_user set mfa_last_window = #{window}, updated_at = now() where id = #{id}")
+    @Update("update sys_user set mfa_last_window = #{window}, updated_time = now() where id = #{id}")
     int updateMfaWindow(@Param("id") Long id, @Param("window") long window);
 
     @Select("""
@@ -57,7 +57,7 @@ public interface SysUserMapper extends BaseMapper<SysUser> {
               join sys_role r on r.id = ur.role_id
              where r.code = 'ADMIN'
                and u.status = 0
-               and u.deleted = 0
+               and u.is_deleted = false
              order by u.id
              limit 1
             """)

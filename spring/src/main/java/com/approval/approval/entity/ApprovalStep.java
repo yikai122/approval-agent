@@ -1,15 +1,18 @@
 package com.approval.approval.entity;
 
+import com.approval.common.BaseEntity;
 import com.baomidou.mybatisplus.annotation.IdType;
 import com.baomidou.mybatisplus.annotation.TableId;
 import com.baomidou.mybatisplus.annotation.TableName;
 import lombok.Data;
+import lombok.EqualsAndHashCode;
 
 import java.time.OffsetDateTime;
 
 @Data
+@EqualsAndHashCode(callSuper = true)
 @TableName("approval_step")
-public class ApprovalStep {
+public class ApprovalStep extends BaseEntity {
 
     @TableId(type = IdType.AUTO)
     private Long id;
@@ -21,5 +24,4 @@ public class ApprovalStep {
     private String status;
     private String comment;
     private OffsetDateTime decidedAt;
-    private OffsetDateTime createdAt;
 }

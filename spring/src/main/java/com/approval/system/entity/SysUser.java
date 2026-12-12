@@ -1,15 +1,18 @@
 package com.approval.system.entity;
 
+import com.approval.common.BaseEntity;
 import com.baomidou.mybatisplus.annotation.IdType;
 import com.baomidou.mybatisplus.annotation.TableId;
 import com.baomidou.mybatisplus.annotation.TableName;
 import lombok.Data;
+import lombok.EqualsAndHashCode;
 
 import java.time.OffsetDateTime;
 
 @Data
+@EqualsAndHashCode(callSuper = true)
 @TableName("sys_user")
-public class SysUser {
+public class SysUser extends BaseEntity {
 
     @TableId(type = IdType.AUTO)
     private Long id;
@@ -26,7 +29,4 @@ public class SysUser {
     private String mfaSecret;
     private Long mfaLastWindow;
     private OffsetDateTime lastLoginAt;
-    private OffsetDateTime createdAt;
-    private OffsetDateTime updatedAt;
-    private Integer deleted;
 }

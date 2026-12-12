@@ -9,14 +9,14 @@ import org.apache.ibatis.annotations.Select;
 @Mapper
 public interface SysDepartmentMapper extends BaseMapper<SysDepartment> {
 
-    @Select("select * from sys_department where code = #{code} and deleted = 0")
+    @Select("select * from sys_department where code = #{code} and is_deleted = false")
     SysDepartment findByCode(@Param("code") String code);
 
     @Select("""
             select count(*)
               from sys_user
              where department_id = #{departmentId}
-               and deleted = 0
+               and is_deleted = false
             """)
     long countUsers(@Param("departmentId") Long departmentId);
 }

@@ -63,7 +63,10 @@ public class DepartmentService {
         if (departmentMapper.countUsers(id) > 0) {
             throw BusinessException.conflict("部门下仍有用户，不能删除");
         }
-        departmentMapper.deleteById(id);
+        departmentMapper.update(null, Wrappers.lambdaUpdate(SysDepartment.class)
+                .eq(SysDepartment::getId, id)
+                .set(SysDepartment::getIsDeleted, true)
+                .set(SysDepartment::getDeletedTime, java.time.OffsetDateTime.now()));
     }
 
     public SysDepartment require(Long id) {
@@ -112,6 +115,6 @@ public class DepartmentService {
                 department.getRemark(),
                 department.getSortNo(),
                 departmentMapper.countUsers(department.getId()),
-                department.getCreatedAt());
+                department.getCreatedTime());
     }
 }

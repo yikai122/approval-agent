@@ -116,7 +116,10 @@ public class RoleService {
         if (userRoleMapper.countByRoleId(id) > 0) {
             throw BusinessException.conflict("该角色下仍有用户，无法删除");
         }
-        roleMapper.deleteById(id);
+        roleMapper.update(null, Wrappers.lambdaUpdate(SysRole.class)
+                .eq(SysRole::getId, id)
+                .set(SysRole::getIsDeleted, true)
+                .set(SysRole::getDeletedTime, java.time.OffsetDateTime.now()));
         rolePermissionMapper.deleteByRoleId(id);
     }
 
@@ -142,6 +145,6 @@ public class RoleService {
 
     private RoleView toView(SysRole role, List<Long> permissionIds) {
         return new RoleView(role.getId(), role.getCode(), role.getName(), role.getRemark(),
-                userRoleMapper.countByRoleId(role.getId()), permissionIds, role.getCreatedAt());
+                userRoleMapper.countByRoleId(role.getId()), permissionIds, role.getCreatedTime());
     }
 }

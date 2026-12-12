@@ -1,15 +1,16 @@
 package com.approval.system.entity;
 
+import com.approval.common.BaseEntity;
 import com.baomidou.mybatisplus.annotation.IdType;
 import com.baomidou.mybatisplus.annotation.TableId;
 import com.baomidou.mybatisplus.annotation.TableName;
 import lombok.Data;
-
-import java.time.OffsetDateTime;
+import lombok.EqualsAndHashCode;
 
 @Data
+@EqualsAndHashCode(callSuper = true)
 @TableName("sys_department")
-public class SysDepartment {
+public class SysDepartment extends BaseEntity {
 
     @TableId(type = IdType.AUTO)
     private Long id;
@@ -18,7 +19,4 @@ public class SysDepartment {
     private Long managerId;
     private String remark;
     private Integer sortNo;
-    private OffsetDateTime createdAt;
-    private OffsetDateTime updatedAt;
-    private Integer deleted;
 }

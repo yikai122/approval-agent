@@ -116,7 +116,7 @@ public class UserService {
         if (user == null) {
             throw BusinessException.notFound("用户不存在");
         }
-        userMapper.deleteById(id);
+        markDeleted(id, currentUserId);
         userRoleMapper.deleteByUserId(id);
     }
 
@@ -167,8 +167,15 @@ public class UserService {
         return status;
     }
 
-    private Long validateDepartment(Long departmentId) {
-        if (departmentId == null) {
+    private void markDeleted(Long id, Long currentUserId) {
+        userMapper.update(null, Wrappers.lambdaUpdate(SysUser.class)
+                .eq(SysUser::getId, id)
+                .set(SysUser::getIsDeleted, true)
+                .set(SysUser::getDeletedTime, java.time.OffsetDateTime.now())
+                .set(SysUser::getDeletedId, currentUserId));
+    }
+
+    private Long validateDepartment(Long departmentId) {        if (departmentId == null) {
             return null;
         }
         if (departmentMapper.selectById(departmentId) == null) {
@@ -202,6 +209,6 @@ public class UserService {
     private UserView toView(SysUser user, List<RoleBrief> roles, String departmentName) {
         return new UserView(user.getId(), user.getUsername(), user.getNickname(), user.getEmail(),
                 user.getPhone(), user.getDepartmentId(), departmentName, user.getStatus(),
-                Boolean.TRUE.equals(user.getMfaEnabled()), roles, user.getLastLoginAt(), user.getCreatedAt());
+                Boolean.TRUE.equals(user.getMfaEnabled()), roles, user.getLastLoginAt(), user.getCreatedTime());
     }
 }

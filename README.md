@@ -76,6 +76,7 @@ uv run pytest
 - 公网入口 `app.<domain>`（前端）与 `api.<domain>`（后端），都经公网 Nginx 反代
 - 进程直跑 + systemd，不用 Docker
 - 安全基线见 `docs/security.md`，接口清单见 `docs/api.md`
+- 外部参考（SRS、HLD、DBDD 等）见 `docs/external/README.md`，仅作背景，不是契约
 
 ## 约定
 
@@ -89,4 +90,4 @@ uv run pytest
 
 ## 历史
 
-旧版工程（Python + Vue 的管理后台原型）已归档到 `D:\WorkSpace\归档\approval-agent`。
+旧版工程（Python + Vue 的管理后台原型）已归档到 `D:\WorkSpace\归档\approval-agent`，其外部参考文档已迁入 `docs/external/`。
