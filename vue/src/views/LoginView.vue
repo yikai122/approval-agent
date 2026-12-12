@@ -1,0 +1,202 @@
+<script setup lang="ts">
+import { reactive, ref } from 'vue'
+import { useRoute, useRouter } from 'vue-router'
+import { ElMessage, type FormInstance, type FormRules } from 'element-plus'
+import { Lock, User } from '@element-plus/icons-vue'
+import { useAuthStore } from '@/stores/auth'
+
+const auth = useAuthStore()
+const route = useRoute()
+const router = useRouter()
+
+const formRef = ref<FormInstance>()
+const loading = ref(false)
+const step = ref<'credentials' | 'mfa'>('credentials')
+const mfaCode = ref('')
+
+const form = reactive({
+  username: '',
+  password: '',
+})
+
+const rules: FormRules = {
+  username: [{ required: true, message: '请输入用户名', trigger: 'blur' }],
+  password: [{ required: true, message: '请输入密码', trigger: 'blur' }],
+}
+
+function redirectAfterLogin() {
+  const target = typeof route.query.redirect === 'string' ? route.query.redirect : '/'
+  void router.replace(target.startsWith('/') ? target : '/')
+}
+
+async function submit() {
+  if (!formRef.value) {
+    return
+  }
+  const valid = await formRef.value.validate().catch(() => false)
+  if (!valid) {
+    return
+  }
+  loading.value = true
+  try {
+    const result = await auth.login(form.username, form.password)
+    if (result.mfaRequired) {
+      step.value = 'mfa'
+      ElMessage.info('该账号已开启双因素认证')
+      return
+    }
+    redirectAfterLogin()
+  } catch (error) {
+    ElMessage.error((error as Error).message)
+  } finally {
+    loading.value = false
+  }
+}
+
+async function submitMfa() {
+  if (!/^\d{6}$/.test(mfaCode.value)) {
+    ElMessage.warning('请输入 6 位数字动态验证码')
+    return
+  }
+  loading.value = true
+  try {
+    await auth.verifyMfa(mfaCode.value)
+    redirectAfterLogin()
+  } catch (error) {
+    ElMessage.error((error as Error).message)
+  } finally {
+    loading.value = false
+  }
+}
+</script>
+
+<template>
+  <div class="login-page">
+    <div class="login-card">
+      <div class="brand">
+        <div class="logo">审</div>
+        <div>
+          <h1>审批 Agent</h1>
+          <p class="muted">企业审批审核工作台</p>
+        </div>
+      </div>
+
+      <el-form
+        v-if="step === 'credentials'"
+        ref="formRef"
+        :model="form"
+        :rules="rules"
+        size="large"
+        @submit.prevent="submit"
+      >
+        <el-form-item prop="username">
+          <el-input v-model="form.username" placeholder="用户名" :prefix-icon="User" autocomplete="username" />
+        </el-form-item>
+        <el-form-item prop="password">
+          <el-input
+            v-model="form.password"
+            type="password"
+            placeholder="密码"
+            :prefix-icon="Lock"
+            show-password
+            autocomplete="current-password"
+            @keyup.enter="submit"
+          />
+        </el-form-item>
+        <el-button type="primary" class="submit" :loading="loading" @click="submit">登 录</el-button>
+      </el-form>
+
+      <el-form v-else size="large" @submit.prevent="submitMfa">
+        <el-alert
+          type="info"
+          :closable="false"
+          title="请输入身份验证器中的 6 位动态验证码"
+          class="mfa-tip"
+        />
+        <el-input
+          v-model="mfaCode"
+          maxlength="6"
+          placeholder="000000"
+          class="mfa-input"
+          @keyup.enter="submitMfa"
+        />
+        <el-button type="primary" class="submit" :loading="loading" @click="submitMfa">验 证</el-button>
+        <el-button link class="back" @click="step = 'credentials'">返回使用密码登录</el-button>
+      </el-form>
+    </div>
+  </div>
+</template>
+
+<style scoped>
+.login-page {
+  min-height: 100%;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background: radial-gradient(circle at 20% 20%, #e8eefb 0, #f4f6f9 45%, #eef2f7 100%);
+  padding: 24px;
+}
+
+.login-card {
+  width: 100%;
+  max-width: 400px;
+  background: #fff;
+  border-radius: 14px;
+  padding: 36px 32px 32px;
+  box-shadow: 0 18px 50px rgba(31, 42, 61, 0.12);
+}
+
+.brand {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  margin-bottom: 28px;
+}
+
+.logo {
+  width: 46px;
+  height: 46px;
+  border-radius: 12px;
+  background: #2f6bff;
+  color: #fff;
+  font-size: 20px;
+  font-weight: 700;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.brand h1 {
+  font-size: 20px;
+  margin: 0 0 4px;
+}
+
+.brand p {
+  margin: 0;
+  font-size: 13px;
+}
+
+.submit {
+  width: 100%;
+  margin-top: 6px;
+}
+
+.mfa-tip {
+  margin-bottom: 16px;
+}
+
+.mfa-input {
+  margin-bottom: 16px;
+}
+
+.mfa-input :deep(input) {
+  text-align: center;
+  letter-spacing: 0.4em;
+  font-size: 20px;
+}
+
+.back {
+  width: 100%;
+  margin-top: 8px;
+}
+</style>

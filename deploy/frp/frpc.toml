@@ -1,0 +1,28 @@
+# 虚拟机 /etc/frp/frpc.toml
+serverAddr = "YOUR_PUBLIC_HOST"
+serverPort = 7443
+
+auth.method = "token"
+auth.token = "REPLACE_WITH_SAME_TOKEN_AS_FRPS"
+
+transport.tls.enable = true
+transport.tls.trustedCaFile = "/etc/frp/ca.crt"
+# 若没有自签 CA，改用系统 CA：transport.tls.useSystemCa = true
+
+log.to = "/var/log/frp/frpc.log"
+log.level = "info"
+log.maxDays = 7
+
+[[proxies]]
+name = "ui"
+type = "tcp"
+localIP = "127.0.0.1"
+localPort = 5173
+remotePort = 18080
+
+[[proxies]]
+name = "api"
+type = "tcp"
+localIP = "127.0.0.1"
+localPort = 8080
+remotePort = 18081

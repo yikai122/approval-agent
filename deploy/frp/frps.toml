@@ -1,0 +1,24 @@
+# 公网服务器 /etc/frp/frps.toml
+bindAddr = "0.0.0.0"
+bindPort = 7443
+
+# 关键：代理端口只监听回环，由本机 Nginx 反代，绝不直接对公网
+proxyBindAddr = "127.0.0.1"
+
+auth.method = "token"
+auth.token = "REPLACE_WITH_64_CHARS_RANDOM"
+
+transport.tls.force = true
+transport.maxPoolCount = 5
+
+# 只允许前端与 API 两个远程端口
+allowPorts = [
+    { single = 18080 },
+    { single = 18081 }
+]
+
+# 管理面板不对外
+webServer.addr = "127.0.0.1"
+webServer.port = 7500
+webServer.user = "admin"
+webServer.password = "REPLACE_ME"

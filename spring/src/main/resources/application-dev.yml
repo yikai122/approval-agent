@@ -1,0 +1,15 @@
+# 本地开发专用：允许 http 下的非 Secure Cookie，放开本地前端源
+server:
+  servlet:
+    session:
+      cookie:
+        secure: false
+
+app:
+  security:
+    cors:
+      allowed-origins: http://localhost:5173,http://127.0.0.1:5173
+
+logging:
+  level:
+    com.approval: DEBUG

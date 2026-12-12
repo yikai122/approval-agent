@@ -1,0 +1,169 @@
+# 接口清单（v0.1）
+
+统一响应：
+
+```json
+{ "code": 0, "message": "ok", "data": {} }
+```
+
+- `code = 0` 表示成功，其余为错误码（400/401/403/404/409/500）。
+- 未登录返回 `401`；无权限返回 `403`；参数错误返回 `400`。
+- 所有写请求（POST/PUT/PATCH/DELETE）必须带 CSRF 头。
+
+## 认证
+
+| 方法 | 路径 | 鉴权 | 说明 |
+|---|---|---|---|
+| GET | `/api/auth/csrf` | 公开 | 获取 CSRF token，同时建立匿名会话 |
+| POST | `/api/auth/login` | 公开 | 用户名密码登录；若开启 MFA 返回 `mfaRequired=true` |
+| POST | `/api/auth/login/mfa` | 公开 | 提交 6 位动态码，完成登录 |
+| GET | `/api/auth/me` | 登录 | 当前用户、角色、权限 |
+| POST | `/api/auth/logout` | 登录 | 销毁会话 |
+| POST | `/api/auth/mfa/setup` | 登录 | 生成 TOTP 密钥与 otpauth URI（不落库） |
+| POST | `/api/auth/mfa/enable` | 登录 | 校验动态码后启用 MFA |
+| POST | `/api/auth/mfa/disable` | 登录 | 密码 + 动态码校验后关闭 MFA |
+
+### GET /api/auth/csrf
+
+```json
+{ "code": 0, "message": "ok", "data": { "headerName": "X-XSRF-TOKEN", "token": "..." } }
+```
+
+### POST /api/auth/login
+
+```json
+{ "username": "admin", "password": "********" }
+```
+
+未开启 MFA：
+
+```json
+{ "code": 0, "message": "ok", "data": { "mfaRequired": false, "user": { "id": 1, "username": "admin", "roles": ["ADMIN"], "permissions": ["system:user:list"] } } }
+```
+
+开启 MFA：
+
+```json
+{ "code": 0, "message": "ok", "data": { "mfaRequired": true } }
+```
+
+失败统一返回：
+
+```json
+{ "code": 401, "message": "用户名或密码错误" }
+```
+
+### POST /api/auth/login/mfa
+
+```json
+{ "code": "123456" }
+```
+
+成功返回与普通登录一致；验证窗口 5 分钟，最多 5 次。
+
+## 用户
+
+| 方法 | 路径 | 权限 |
+|---|---|---|
+| GET | `/api/system/users?page=1&size=10&keyword=` | `system:user:list` |
+| GET | `/api/system/users/{id}` | `system:user:list` |
+| POST | `/api/system/users` | `system:user:create` |
+| PUT | `/api/system/users/{id}` | `system:user:update` |
+| PUT | `/api/system/users/{id}/password` | `system:user:update` |
+| DELETE | `/api/system/users/{id}` | `system:user:delete` |
+
+创建：
+
+```json
+{
+  "username": "zhangsan",
+  "password": "至少12位密码",
+  "nickname": "张三",
+  "email": "zhangsan@example.com",
+  "phone": "13800000000",
+  "status": 0,
+  "roleIds": [2]
+}
+```
+
+更新（不传 `null` 表示清空非必填字段）：
+
+```json
+{
+  "nickname": "张三",
+  "email": "zhangsan@example.com",
+  "phone": "13800000000",
+  "status": 0,
+  "roleIds": [2, 3]
+}
+```
+
+重置密码：
+
+```json
+{ "password": "至少12位新密码" }
+```
+
+分页响应：
+
+```json
+{
+  "code": 0,
+  "data": {
+    "records": [
+      {
+        "id": 1,
+        "username": "admin",
+        "nickname": "系统管理员",
+        "status": 0,
+        "mfaEnabled": false,
+        "roles": [{ "id": 1, "code": "ADMIN", "name": "系统管理员" }],
+        "lastLoginAt": "2026-12-12T10:00:00+08:00",
+        "createdAt": "2026-12-12T09:00:00+08:00"
+      }
+    ],
+    "total": 1,
+    "page": 1,
+    "size": 10
+  }
+}
+```
+
+## 角色与权限
+
+| 方法 | 路径 | 权限 |
+|---|---|---|
+| GET | `/api/system/roles?page=1&size=10&keyword=` | `system:role:list` |
+| GET | `/api/system/roles/options` | `system:role:list` 或 `system:user:list` |
+| GET | `/api/system/permissions` | `system:role:list` 或 `system:user:list` |
+| POST | `/api/system/roles` | `system:role:create` |
+| PUT | `/api/system/roles/{id}` | `system:role:update` |
+| DELETE | `/api/system/roles/{id}` | `system:role:delete` |
+
+创建/更新：
+
+```json
+{
+  "code": "APPROVER",
+  "name": "审批人",
+  "remark": "部门审批",
+  "permissionIds": [1, 2, 5]
+}
+```
+
+约束：
+
+- `code` 大写字母开头，仅字母、数字、下划线。
+- 内置 `ADMIN` 角色不可改标识、不可删除。
+- 角色下仍有用户时不可删除。
+
+## 错误码
+
+| HTTP | code | 场景 |
+|---|---|---|
+| 400 | 400 | 参数校验失败、业务规则不满足 |
+| 401 | 401 | 未登录、会话过期、密码错误、MFA 失败 |
+| 403 | 403 | 权限不足或 CSRF 校验失败 |
+| 404 | 404 | 资源不存在 |
+| 409 | 409 | 唯一约束冲突、存在关联引用 |
+| 500 | 500 | 未预期异常（不返回堆栈） |

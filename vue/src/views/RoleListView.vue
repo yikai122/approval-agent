@@ -1,0 +1,278 @@
+<script setup lang="ts">
+import { onMounted, reactive, ref } from 'vue'
+import { ElMessage, ElMessageBox, type FormInstance, type FormRules } from 'element-plus'
+import { Plus, Search } from '@element-plus/icons-vue'
+import { createRole, deleteRole, fetchPermissions, fetchRoles, updateRole } from '@/api/roles'
+import { useAuthStore } from '@/stores/auth'
+import type { Permission, RolePayload, RoleView } from '@/types'
+
+interface RoleForm {
+  code: string
+  name: string
+  remark: string
+  permissionIds: number[]
+}
+
+const auth = useAuthStore()
+
+const loading = ref(false)
+const saving = ref(false)
+const rows = ref<RoleView[]>([])
+const total = ref(0)
+const page = ref(1)
+const size = ref(10)
+const keyword = ref('')
+const permissions = ref<Permission[]>([])
+
+const dialogVisible = ref(false)
+const editingId = ref<number | null>(null)
+const formRef = ref<FormInstance>()
+const form = reactive<RoleForm>({
+  code: '',
+  name: '',
+  remark: '',
+  permissionIds: [],
+})
+
+const rules: FormRules = {
+  code: [
+    { required: true, message: '请输入角色标识', trigger: 'blur' },
+    {
+      pattern: /^[A-Z][A-Z0-9_]{1,63}$/,
+      message: '大写字母开头，仅允许大写字母、数字、下划线',
+      trigger: 'blur',
+    },
+  ],
+  name: [{ required: true, message: '请输入角色名称', trigger: 'blur' }],
+}
+
+function permissionLabel(permission: Permission): string {
+  return `${permission.name}（${permission.code}）`
+}
+
+function asRole(row: unknown): RoleView {
+  return row as RoleView
+}
+
+async function load() {
+  loading.value = true
+  try {
+    const result = await fetchRoles({ page: page.value, size: size.value, keyword: keyword.value || undefined })
+    rows.value = result.records
+    total.value = result.total
+  } catch (error) {
+    ElMessage.error((error as Error).message)
+  } finally {
+    loading.value = false
+  }
+}
+
+async function loadPermissions() {
+  try {
+    permissions.value = await fetchPermissions()
+  } catch {
+    permissions.value = []
+  }
+}
+
+function openCreate() {
+  editingId.value = null
+  form.code = ''
+  form.name = ''
+  form.remark = ''
+  form.permissionIds = []
+  formRef.value?.clearValidate()
+  dialogVisible.value = true
+}
+
+function openEdit(row: RoleView) {
+  editingId.value = row.id
+  form.code = row.code
+  form.name = row.name
+  form.remark = row.remark ?? ''
+  form.permissionIds = [...row.permissionIds]
+  formRef.value?.clearValidate()
+  dialogVisible.value = true
+}
+
+async function save() {
+  if (!formRef.value) {
+    return
+  }
+  const valid = await formRef.value.validate().catch(() => false)
+  if (!valid) {
+    return
+  }
+  saving.value = true
+  try {
+    const payload: RolePayload = {
+      code: form.code,
+      name: form.name,
+      remark: form.remark || undefined,
+      permissionIds: form.permissionIds,
+    }
+    if (editingId.value === null) {
+      await createRole(payload)
+    } else {
+      await updateRole(editingId.value, payload)
+    }
+    ElMessage.success('保存成功')
+    dialogVisible.value = false
+    await load()
+  } catch (error) {
+    ElMessage.error((error as Error).message)
+  } finally {
+    saving.value = false
+  }
+}
+
+async function remove(row: RoleView) {
+  try {
+    await ElMessageBox.confirm(`确定删除角色「${row.name}」吗？`, '删除确认', {
+      type: 'warning',
+      confirmButtonText: '删除',
+      cancelButtonText: '取消',
+    })
+  } catch {
+    return
+  }
+  try {
+    await deleteRole(row.id)
+    ElMessage.success('已删除')
+    if (rows.value.length === 1 && page.value > 1) {
+      page.value -= 1
+    }
+    await load()
+  } catch (error) {
+    ElMessage.error((error as Error).message)
+  }
+}
+
+function search() {
+  page.value = 1
+  void load()
+}
+
+function onPageChange(value: number) {
+  page.value = value
+  void load()
+}
+
+function onSizeChange(value: number) {
+  size.value = value
+  page.value = 1
+  void load()
+}
+
+onMounted(() => {
+  void load()
+  void loadPermissions()
+})
+</script>
+
+<template>
+  <div class="page-card">
+    <div class="table-toolbar">
+      <el-input
+        v-model="keyword"
+        placeholder="搜索角色标识 / 名称"
+        clearable
+        style="width: 240px"
+        @keyup.enter="search"
+        @clear="search"
+      />
+      <el-button :icon="Search" @click="search">查询</el-button>
+      <div class="spacer" />
+      <el-button v-if="auth.hasPerm('system:role:create')" type="primary" :icon="Plus" @click="openCreate">
+        新建角色
+      </el-button>
+    </div>
+
+    <el-table v-loading="loading" :data="rows" border>
+      <el-table-column prop="code" label="角色标识" min-width="140" />
+      <el-table-column prop="name" label="角色名称" min-width="140" />
+      <el-table-column prop="remark" label="备注" min-width="200">
+        <template #default="{ row }">{{ row.remark || '-' }}</template>
+      </el-table-column>
+      <el-table-column prop="userCount" label="用户数" width="90" align="center" />
+      <el-table-column label="权限数" width="90" align="center">
+        <template #default="{ row }">{{ row.permissionIds.length }}</template>
+      </el-table-column>
+      <el-table-column label="操作" width="160" fixed="right">
+        <template #default="{ row }">
+          <el-button
+            v-if="auth.hasPerm('system:role:update')"
+            link
+            type="primary"
+            @click="openEdit(asRole(row))"
+          >
+            编辑
+          </el-button>
+          <el-button
+            v-if="auth.hasPerm('system:role:delete')"
+            link
+            type="danger"
+            @click="remove(asRole(row))"
+          >
+            删除
+          </el-button>
+          <span v-if="!auth.hasAnyPerm(['system:role:update', 'system:role:delete'])" class="muted">
+            只读
+          </span>
+        </template>
+      </el-table-column>
+    </el-table>
+
+    <div class="pagination-bar">
+      <el-pagination
+        :current-page="page"
+        :page-size="size"
+        :total="total"
+        :page-sizes="[10, 20, 50]"
+        layout="total, sizes, prev, pager, next"
+        @current-change="onPageChange"
+        @size-change="onSizeChange"
+      />
+    </div>
+
+    <el-dialog
+      v-model="dialogVisible"
+      :title="editingId === null ? '新建角色' : '编辑角色'"
+      width="560px"
+      destroy-on-close
+    >
+      <el-form ref="formRef" :model="form" :rules="rules" label-width="88px">
+        <el-form-item label="角色标识" prop="code">
+          <el-input v-model="form.code" placeholder="如 APPROVER" />
+        </el-form-item>
+        <el-form-item label="角色名称" prop="name">
+          <el-input v-model="form.name" />
+        </el-form-item>
+        <el-form-item label="备注">
+          <el-input v-model="form.remark" type="textarea" :rows="2" />
+        </el-form-item>
+        <el-form-item label="权限">
+          <el-checkbox-group v-model="form.permissionIds" class="permission-group">
+            <el-checkbox v-for="item in permissions" :key="item.id" :value="item.id">
+              {{ permissionLabel(item) }}
+            </el-checkbox>
+          </el-checkbox-group>
+        </el-form-item>
+      </el-form>
+      <template #footer>
+        <div class="dialog-footer">
+          <el-button @click="dialogVisible = false">取消</el-button>
+          <el-button type="primary" :loading="saving" @click="save">保存</el-button>
+        </div>
+      </template>
+    </el-dialog>
+  </div>
+</template>
+
+<style scoped>
+.permission-group {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+</style>

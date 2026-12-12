@@ -1,0 +1,40 @@
+# Java / Maven
+spring/target/
+spring/logs/
+*.log
+
+# Node / Vite
+vue/node_modules/
+vue/dist/
+vue/.vite/
+vue/*.local
+
+# Python
+agent/.venv/
+agent/__pycache__/
+agent/**/__pycache__/
+agent/.pytest_cache/
+agent/.ruff_cache/
+agent/*.egg-info/
+
+# IDE
+.idea/
+.vscode/
+*.iml
+*.ipr
+*.iws
+.settings/
+.classpath
+.project
+
+# 系统
+.DS_Store
+Thumbs.db
+
+# 本地环境变量与密钥，绝不入库
+.env
+.env.local
+*.pem
+*.key
+*.p12
+*.jks

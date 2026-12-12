@@ -1,0 +1,36 @@
+[Unit]
+Description=Approval Server (Spring Boot)
+Documentation=file:///opt/approval/README.md
+After=network-online.target postgresql.service redis-server.service
+Wants=network-online.target
+
+[Service]
+Type=simple
+User=fastbee
+Group=fastbee
+WorkingDirectory=/opt/approval
+
+# 数据库密码、MFA 密钥等只放在这里，权限 600
+EnvironmentFile=/etc/approval/approval.env
+Environment=SPRING_PROFILES_ACTIVE=prod
+
+ExecStart=/usr/bin/java -XX:MaxRAMPercentage=55 -XX:+ExitOnOutOfMemoryError -jar /opt/approval/approval-server.jar
+SuccessExitStatus=143
+Restart=always
+RestartSec=5
+
+# 基础加固
+NoNewPrivileges=true
+PrivateTmp=true
+ProtectSystem=strict
+ProtectHome=true
+ReadWritePaths=/var/log/approval
+CapabilityBoundingSet=
+AmbientCapabilities=
+LimitNOFILE=65535
+
+StandardOutput=append:/var/log/approval/server.log
+StandardError=append:/var/log/approval/server.log
+
+[Install]
+WantedBy=multi-user.target

@@ -1,0 +1,34 @@
+[Unit]
+Description=Approval Agent (Python / FastAPI)
+Documentation=file:///opt/approval-agent/README.md
+After=network-online.target approval-server.service
+Wants=network-online.target approval-server.service
+
+[Service]
+Type=simple
+User=fastbee
+Group=fastbee
+WorkingDirectory=/opt/approval-agent
+EnvironmentFile=/etc/approval-agent/agent.env
+
+# 3.8G 内存的机器上给 Java 留足余量，Agent 侧限制在 768M
+ExecStart=/opt/approval-agent/.venv/bin/uvicorn app.main:app \
+    --host 127.0.0.1 --port 8000 --workers 1 --proxy-headers
+Restart=always
+RestartSec=5
+SuccessExitStatus=143
+
+MemoryMax=768M
+
+NoNewPrivileges=true
+PrivateTmp=true
+ProtectSystem=strict
+ProtectHome=true
+ReadWritePaths=/var/log/approval-agent
+CapabilityBoundingSet=
+
+StandardOutput=append:/var/log/approval-agent/agent.log
+StandardError=append:/var/log/approval-agent/agent.log
+
+[Install]
+WantedBy=multi-user.target
