@@ -12,6 +12,9 @@ spring:
     enabled: true
     locations: classpath:db/migration
     baseline-on-migrate: false
+    # 迁移用独立账号（需要 DDL）；未单独配置时回落到业务账号，便于本地开发
+    user: ${DB_MIGRATOR_USERNAME:${DB_USERNAME:approval}}
+    password: ${DB_MIGRATOR_PASSWORD:${DB_PASSWORD:approval}}
   jackson:
     default-property-inclusion: non_null
     time-zone: Asia/Shanghai

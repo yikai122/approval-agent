@@ -1,5 +1,19 @@
 # 部署说明（不做 Docker）
 
+## 0.2 数据库账号（最小权限）
+
+| 账号 | 用途 | 权限 | 使用位置 |
+|---|---|---|---|
+| `approval_owner` | 仅 Flyway 迁移 | schema 属主、DDL | `DB_MIGRATOR_USERNAME/PASSWORD` |
+| `approval_app` | 应用运行时 | `SELECT/INSERT/UPDATE/DELETE` + 序列，**无 DDL** | `DB_USERNAME/PASSWORD` |
+| `approval_dev` | 本地开发库 | `approval_dev` 库属主 | `application-dev.yml` |
+| `approval` | 旧账号，已 `NOLOGIN` | — | 待删除 |
+
+- Spring 侧通过 `spring.flyway.user/password` 与数据源分开；未配置时回落到业务账号，方便本地开发。
+- 已配置 `ALTER DEFAULT PRIVILEGES`，Flyway 新建的表会自动授权给 `approval_app`。
+- 真实密码只放 `/etc/approval/approval.env`（600 root）；本机台账在私钥目录，**不入库**。
+- 轮换周期 90 天，或人员变动时立即轮换：改密码 → 更新 env → 重启服务。
+
 ## 0.1 本地开发直连（Windows → 虚拟机 PostgreSQL）
 
 本地 Spring 直接连虚拟机的 `approval_dev` 库，生产库不受影响：

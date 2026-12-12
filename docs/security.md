@@ -333,6 +333,9 @@ create table sys_audit_log (
 - PostgreSQL：`listen_addresses = '127.0.0.1'`，`password_encryption = scram-sha-256`。
   本地开发需要从 Windows 直连时，额外监听内网 IP，并在 `pg_hba.conf` 中**只放行开发库/开发账号到内网网段**；
   生产库 `approval` 仍然只允许 `127.0.0.1`，且虚拟机在 NAT 后，5432 不对公网暴露。
+- 账号分离：`approval_owner` 只用于 Flyway 迁移（DDL），`approval_app` 只有 `SELECT/INSERT/UPDATE/DELETE`，
+  没有建表/删表权限；`ALTER DEFAULT PRIVILEGES` 保证新表自动授权。旧账号 `approval` 已 `NOLOGIN`。
+- 凭据只放 `/etc/approval/approval.env`（600 root），不写进仓库、不写进 txt 台账；本地台账仅存私钥目录。
 - 应用账号只授予业务库 `CONNECT/USAGE/SELECT,INSERT,UPDATE,DELETE`，**不给 DDL**；Flyway 用独立迁移账号。
 - Redis：`bind 127.0.0.1`，`protected-mode yes`，`requirepass` 强随机，禁用 `FLUSHALL/CONFIG` 等危险命令。
 - 备份：每日 `pg_dump`，异地保存，加密；每季度做一次恢复演练。
