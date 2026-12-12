@@ -9,7 +9,8 @@ import java.util.List;
 
 public record UserCreateRequest(
         @NotBlank(message = "请输入用户名")
-        @Pattern(regexp = "^[a-zA-Z0-9_.-]{3,64}$", message = "用户名 3-64 位，仅允许字母、数字、下划线、点、中划线")
+        @Pattern(regexp = "^[a-zA-Z0-9_.-]{3,64}$",
+                message = "用户名需为 3-64 位，仅允许字母、数字、下划线、点、中划线")
         String username,
 
         @NotBlank(message = "请输入初始密码")
@@ -25,6 +26,8 @@ public record UserCreateRequest(
 
         @Pattern(regexp = "^$|^[0-9+\\-]{6,32}$", message = "手机号格式不正确")
         String phone,
+
+        Long departmentId,
 
         Integer status,
 

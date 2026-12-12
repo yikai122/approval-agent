@@ -6,6 +6,7 @@
 |---|---|---|---|
 | `approval_owner` | 仅 Flyway 迁移 | schema 属主、DDL | `DB_MIGRATOR_USERNAME/PASSWORD` |
 | `approval_app` | 应用运行时 | `SELECT/INSERT/UPDATE/DELETE` + 序列，**无 DDL** | `DB_USERNAME/PASSWORD` |
+| `approval_ro` | 排障/报表 | 仅 `SELECT` | 人工用，IDEA 走 SSH 隧道 |
 | `approval_dev` | 本地开发库 | `approval_dev` 库属主 | `application-dev.yml` |
 
 > 旧账号 `approval` 已于 2026-12-12 删除。

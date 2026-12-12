@@ -187,6 +187,50 @@
 - 内置 `ADMIN` 角色不可改标识、不可删除。
 - 角色下仍有用户时不可删除。
 
+## 部门
+
+| 方法 | 路径 | 权限 |
+|---|---|---|
+| GET | `/api/system/departments` | `system:dept:list` 或 `system:user:list` |
+| POST | `/api/system/departments` | `system:dept:create` |
+| PUT | `/api/system/departments/{id}` | `system:dept:update` |
+| DELETE | `/api/system/departments/{id}` | `system:dept:delete` |
+
+```json
+{ "code": "TECH", "name": "技术部", "managerId": 3, "remark": "研发", "sortNo": 1 }
+```
+
+约束：编码大写字母开头；部门下仍有用户时不可删除。
+
+## 审批单
+
+| 方法 | 路径 | 权限 | 说明 |
+|---|---|---|---|
+| POST | `/api/approvals` | `approval:create` | 提交申请 |
+| GET | `/api/approvals?page=&size=&status=` | `approval:view` | 我的申请 |
+| GET | `/api/approvals/todo?page=&size=` | `approval:view` | 待我审批 |
+| GET | `/api/approvals/{id}` | `approval:view` | 详情（申请人/审批人/管理员可见） |
+| POST | `/api/approvals/{id}/approve` | `approval:approve` | 通过 |
+| POST | `/api/approvals/{id}/reject` | `approval:approve` | 驳回，意见必填 |
+| POST | `/api/approvals/{id}/withdraw` | `approval:view` | 撤回，仅申请人 |
+
+提交：
+
+```json
+{ "title": "购买开发服务器", "category": "PURCHASE", "content": "说明", "amount": 8600 }
+```
+
+状态机：
+
+```text
+PENDING → APPROVED / REJECTED / WITHDRAWN
+```
+
+审批链路：部门主管 → 系统管理员。若申请人本人就是某一级审批人，该级自动跳过；
+链路在提交时固化到 `approval_step`，审批过程中主管变更不影响已有单据。
+
+详情响应包含 `steps`（每步的审批人、状态、意见、时间）与 `canApprove` / `canWithdraw`。
+
 ## 错误码
 
 | HTTP | code | 场景 |

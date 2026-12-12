@@ -17,6 +17,8 @@ public record UserUpdateRequest(
         @Pattern(regexp = "^$|^[0-9+\\-]{6,32}$", message = "手机号格式不正确")
         String phone,
 
+        Long departmentId,
+
         Integer status,
 
         List<Long> roleIds

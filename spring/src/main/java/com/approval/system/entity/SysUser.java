@@ -18,6 +18,7 @@ public class SysUser {
     private String nickname;
     private String email;
     private String phone;
+    private Long departmentId;
     private Integer status;
     private Integer failedAttempts;
     private OffsetDateTime lockedUntil;

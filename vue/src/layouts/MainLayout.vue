@@ -2,7 +2,7 @@
 import { computed } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { ElMessageBox } from 'element-plus'
-import { Avatar, Lock, SwitchButton, User } from '@element-plus/icons-vue'
+import { Avatar, Lock, OfficeBuilding, SwitchButton, Tickets, User } from '@element-plus/icons-vue'
 import { useAuthStore } from '@/stores/auth'
 
 const auth = useAuthStore()
@@ -11,6 +11,9 @@ const router = useRouter()
 
 const menus = computed(() =>
   [
+    { path: '/approvals', title: '我的申请', icon: Tickets, permission: 'approval:view' },
+    { path: '/approvals/todo', title: '待我审批', icon: Tickets, permission: 'approval:view' },
+    { path: '/departments', title: '部门管理', icon: OfficeBuilding, permission: 'system:dept:list' },
     { path: '/users', title: '用户管理', icon: User, permission: 'system:user:list' },
     { path: '/roles', title: '角色管理', icon: Avatar, permission: 'system:role:list' },
     { path: '/account', title: '账号安全', icon: Lock, permission: '' },

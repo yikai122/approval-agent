@@ -15,7 +15,7 @@ spring:
   datasource:
     url: jdbc:postgresql://192.168.109.100:5432/approval_dev
     username: approval_dev
-    password: approval_dev
+    password: DevSql_password123
 
 server:
   servlet:
@@ -34,7 +34,7 @@ app:
     bootstrap:
       # 固定初始密码，便于反复重建本地库后登录
       admin-username: admin
-      admin-password: DevAdmin@12345
+      admin-password: DevSql_password123
 
 logging:
   level:

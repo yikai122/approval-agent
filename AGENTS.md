@@ -24,7 +24,7 @@ cd agent && uv run uvicorn app.main:app --reload --port 8000
 ## 验证（改完必须执行）
 
 ```bash
-cd spring && mvn test        # 22 个用例，必须全绿
+cd spring && mvn test        # 27 个用例，必须全绿
 cd vue && pnpm build         # vue-tsc 类型检查 + 打包
 cd agent && uv run pytest
 ```

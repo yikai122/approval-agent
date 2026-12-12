@@ -4,9 +4,10 @@ import { ElMessage, ElMessageBox, type FormInstance, type FormRules } from 'elem
 import { Plus, Search } from '@element-plus/icons-vue'
 import { createUser, deleteUser, fetchUsers, resetUserPassword, updateUser } from '@/api/users'
 import { fetchRoleOptions } from '@/api/roles'
+import { fetchDepartments } from '@/api/departments'
 import { useAuthStore } from '@/stores/auth'
 import { useViewportWidth } from '@/composables/useViewportWidth'
-import type { RoleView, UserPayload, UserView } from '@/types'
+import type { DepartmentView, RoleView, UserPayload, UserView } from '@/types'
 
 interface UserForm {
   username: string
@@ -14,6 +15,7 @@ interface UserForm {
   nickname: string
   email: string
   phone: string
+  departmentId?: number
   status: number
   roleIds: number[]
 }
@@ -36,6 +38,7 @@ const page = ref(1)
 const size = ref(10)
 const keyword = ref('')
 const roleOptions = ref<RoleView[]>([])
+const departmentOptions = ref<DepartmentView[]>([])
 
 const dialogVisible = ref(false)
 const editingId = ref<number | null>(null)
@@ -46,6 +49,7 @@ const form = reactive<UserForm>({
   nickname: '',
   email: '',
   phone: '',
+  departmentId: undefined,
   status: 0,
   roleIds: [],
 })
@@ -111,12 +115,21 @@ async function loadRoles() {
   }
 }
 
+async function loadDepartments() {
+  try {
+    departmentOptions.value = await fetchDepartments()
+  } catch {
+    departmentOptions.value = []
+  }
+}
+
 function resetFormModel() {
   form.username = ''
   form.password = ''
   form.nickname = ''
   form.email = ''
   form.phone = ''
+  form.departmentId = undefined
   form.status = 0
   form.roleIds = []
   formRef.value?.clearValidate()
@@ -135,6 +148,7 @@ function openEdit(row: UserView) {
   form.nickname = row.nickname ?? ''
   form.email = row.email ?? ''
   form.phone = row.phone ?? ''
+  form.departmentId = row.departmentId
   form.status = row.status
   form.roleIds = row.roles.map((role) => role.id)
   formRef.value?.clearValidate()
@@ -158,6 +172,7 @@ async function save() {
         nickname: form.nickname || undefined,
         email: form.email || undefined,
         phone: form.phone || undefined,
+        departmentId: form.departmentId ?? undefined,
         status: form.status,
         roleIds: form.roleIds,
       }
@@ -167,6 +182,7 @@ async function save() {
         nickname: form.nickname || undefined,
         email: form.email || undefined,
         phone: form.phone || undefined,
+        departmentId: form.departmentId ?? undefined,
         status: form.status,
         roleIds: form.roleIds,
       }
@@ -250,6 +266,7 @@ function onSizeChange(value: number) {
 onMounted(() => {
   void load()
   void loadRoles()
+  void loadDepartments()
 })
 </script>
 
@@ -281,6 +298,9 @@ onMounted(() => {
           </el-tag>
           <span v-if="!row.roles.length" class="muted">未分配</span>
         </template>
+      </el-table-column>
+      <el-table-column v-if="showNickname" label="部门" min-width="110">
+        <template #default="{ row }">{{ row.departmentName || '-' }}</template>
       </el-table-column>
       <el-table-column v-if="showEmail" prop="email" label="邮箱" min-width="180">
         <template #default="{ row }">{{ row.email || '-' }}</template>
@@ -369,6 +389,16 @@ onMounted(() => {
         </el-form-item>
         <el-form-item label="手机号" prop="phone">
           <el-input v-model="form.phone" />
+        </el-form-item>
+        <el-form-item label="部门">
+          <el-select v-model="form.departmentId" clearable placeholder="选择部门" style="width: 100%">
+            <el-option
+              v-for="dept in departmentOptions"
+              :key="dept.id"
+              :label="dept.name"
+              :value="dept.id"
+            />
+          </el-select>
         </el-form-item>
         <el-form-item label="状态">
           <el-switch v-model="form.status" :active-value="0" :inactive-value="1" active-text="正常" inactive-text="停用" />

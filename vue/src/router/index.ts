@@ -19,8 +19,34 @@ const routes: RouteRecordRaw[] = [
   {
     path: '/',
     component: () => import('@/layouts/MainLayout.vue'),
-    redirect: '/users',
+    redirect: '/approvals',
     children: [
+      {
+        path: 'approvals',
+        name: 'approvals-mine',
+        component: () => import('@/views/ApprovalListView.vue'),
+        props: { mode: 'mine' },
+        meta: { title: '我的申请', permission: 'approval:view' },
+      },
+      {
+        path: 'approvals/todo',
+        name: 'approvals-todo',
+        component: () => import('@/views/ApprovalListView.vue'),
+        props: { mode: 'todo' },
+        meta: { title: '待我审批', permission: 'approval:view' },
+      },
+      {
+        path: 'approvals/:id',
+        name: 'approval-detail',
+        component: () => import('@/views/ApprovalDetailView.vue'),
+        meta: { title: '审批详情', permission: 'approval:view' },
+      },
+      {
+        path: 'departments',
+        name: 'departments',
+        component: () => import('@/views/DepartmentListView.vue'),
+        meta: { title: '部门管理', permission: 'system:dept:list' },
+      },
       {
         path: 'users',
         name: 'users',
@@ -54,6 +80,9 @@ const router = createRouter({
 
 function firstAccessibleRoute(): string {
   const auth = useAuthStore()
+  if (auth.hasPerm('approval:view')) {
+    return '/approvals'
+  }
   if (auth.hasPerm('system:user:list')) {
     return '/users'
   }

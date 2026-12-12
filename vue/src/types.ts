@@ -37,6 +37,8 @@ export interface UserView {
   nickname?: string
   email?: string
   phone?: string
+  departmentId?: number
+  departmentName?: string
   status: number
   mfaEnabled: boolean
   roles: RoleBrief[]
@@ -85,12 +87,72 @@ export interface SessionView {
   current: boolean
 }
 
+export interface DepartmentView {
+  id: number
+  code: string
+  name: string
+  managerId?: number
+  managerName?: string
+  remark?: string
+  sortNo: number
+  userCount: number
+  createdAt?: string
+}
+
+export interface DepartmentPayload {
+  code: string
+  name: string
+  managerId?: number
+  remark?: string
+  sortNo?: number
+}
+
+export interface ApprovalStepView {
+  stepNo: number
+  stepName: string
+  approverId: number
+  approverName: string
+  status: string
+  comment?: string
+  decidedAt?: string
+}
+
+export interface ApprovalView {
+  id: number
+  title: string
+  category: string
+  content?: string
+  amount?: number
+  status: string
+  applicantId: number
+  applicantName: string
+  departmentId?: number
+  departmentName?: string
+  currentStep: number
+  totalSteps: number
+  currentApproverId?: number
+  currentApproverName?: string
+  submittedAt?: string
+  finishedAt?: string
+  canApprove: boolean
+  canWithdraw: boolean
+  steps: ApprovalStepView[]
+}
+
+export interface ApprovalCreatePayload {
+  title: string
+  category?: string
+  content?: string
+  amount?: number
+}
+
 export interface UserPayload {
   username?: string
   password?: string
   nickname?: string
   email?: string
   phone?: string
+  departmentId?: number
   status?: number
   roleIds?: number[]
 }

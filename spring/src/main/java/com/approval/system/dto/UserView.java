@@ -9,6 +9,8 @@ public record UserView(
         String nickname,
         String email,
         String phone,
+        Long departmentId,
+        String departmentName,
         Integer status,
         boolean mfaEnabled,
         List<RoleBrief> roles,

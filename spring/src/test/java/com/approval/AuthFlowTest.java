@@ -59,6 +59,15 @@ class AuthFlowTest {
         }
         jdbcTemplate.update("update sys_user set failed_attempts = 0, locked_until = null where username = ?",
                 USERNAME);
+
+        // 其它用例会创建用户/部门/审批单，这里清理干净，保证计数断言稳定
+        jdbcTemplate.update("delete from approval_step");
+        jdbcTemplate.update("delete from approval_request");
+        jdbcTemplate.update("delete from sys_user_role where user_id in "
+                + "(select id from sys_user where username <> ?)", USERNAME);
+        jdbcTemplate.update("update sys_user set department_id = null where username <> ?", USERNAME);
+        jdbcTemplate.update("delete from sys_user where username <> ?", USERNAME);
+        jdbcTemplate.update("delete from sys_department");
     }
 
     @Test

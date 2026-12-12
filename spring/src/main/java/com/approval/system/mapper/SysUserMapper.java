@@ -49,4 +49,17 @@ public interface SysUserMapper extends BaseMapper<SysUser> {
 
     @Update("update sys_user set mfa_last_window = #{window}, updated_at = now() where id = #{id}")
     int updateMfaWindow(@Param("id") Long id, @Param("window") long window);
+
+    @Select("""
+            select u.*
+              from sys_user u
+              join sys_user_role ur on ur.user_id = u.id
+              join sys_role r on r.id = ur.role_id
+             where r.code = 'ADMIN'
+               and u.status = 0
+               and u.deleted = 0
+             order by u.id
+             limit 1
+            """)
+    SysUser findFirstActiveAdmin();
 }

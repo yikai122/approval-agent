@@ -4,6 +4,7 @@ import com.approval.common.BusinessException;
 import com.approval.system.dto.UserCreateRequest;
 import com.approval.system.entity.SysUser;
 import com.approval.system.mapper.SysRoleMapper;
+import com.approval.system.mapper.SysDepartmentMapper;
 import com.approval.system.mapper.SysUserMapper;
 import com.approval.system.mapper.SysUserRoleMapper;
 import org.junit.jupiter.api.Test;
@@ -29,6 +30,8 @@ class UserServiceTest {
     @Mock
     private SysUserRoleMapper userRoleMapper;
     @Mock
+    private SysDepartmentMapper departmentMapper;
+    @Mock
     private PasswordEncoder passwordEncoder;
 
     @InjectMocks
@@ -39,7 +42,7 @@ class UserServiceTest {
         when(userMapper.findByUsername("admin")).thenReturn(new SysUser());
 
         UserCreateRequest request = new UserCreateRequest(
-                "admin", "Admin@12345678", "管理员", null, null, 0, List.of());
+                "admin", "Admin@12345678", "管理员", null, null, null, 0, List.of());
 
         assertThatThrownBy(() -> userService.create(request))
                 .isInstanceOf(BusinessException.class)

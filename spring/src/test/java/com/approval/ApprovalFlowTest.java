@@ -1,0 +1,306 @@
+package com.approval;
+
+import com.fasterxml.jackson.databind.JsonNode;
+import com.fasterxml.jackson.databind.ObjectMapper;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.boot.test.autoconfigure.web.servlet.AutoConfigureMockMvc;
+import org.springframework.boot.test.context.SpringBootTest;
+import org.springframework.http.MediaType;
+import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.mock.web.MockHttpSession;
+import org.springframework.security.core.session.SessionInformation;
+import org.springframework.security.core.session.SessionRegistry;
+import org.springframework.test.context.ActiveProfiles;
+import org.springframework.test.web.servlet.MockMvc;
+import org.springframework.test.web.servlet.MvcResult;
+
+import java.nio.charset.StandardCharsets;
+import java.util.List;
+import java.util.Map;
+
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
+
+/**
+ * 审批主链路：部门主管 → 管理员两级审批，含越权、驳回、撤回。
+ */
+@SpringBootTest
+@AutoConfigureMockMvc
+@ActiveProfiles("test")
+class ApprovalFlowTest {
+
+    private static final String ADMIN_PASSWORD = "TestAdmin@12345";
+    private static final String USER_PASSWORD = "TestUser@12345";
+
+    @Autowired
+    private MockMvc mockMvc;
+
+    @Autowired
+    private ObjectMapper objectMapper;
+
+    @Autowired
+    private JdbcTemplate jdbcTemplate;
+
+    @Autowired
+    private SessionRegistry sessionRegistry;
+
+    private Browser admin;
+
+    @BeforeEach
+    void setUp() throws Exception {
+        for (Object principal : sessionRegistry.getAllPrincipals()) {
+            for (SessionInformation information : sessionRegistry.getAllSessions(principal, false)) {
+                information.expireNow();
+                sessionRegistry.removeSessionInformation(information.getSessionId());
+            }
+        }
+        jdbcTemplate.update("delete from approval_step");
+        jdbcTemplate.update("delete from approval_request");
+        jdbcTemplate.update("delete from sys_user_role where user_id in "
+                + "(select id from sys_user where username <> 'admin')");
+        jdbcTemplate.update("delete from sys_department");
+        jdbcTemplate.update("update sys_user set department_id = null where username <> 'admin'");
+        jdbcTemplate.update("delete from sys_user where username <> 'admin'");
+        jdbcTemplate.update("update sys_user set failed_attempts = 0, locked_until = null where username = 'admin'");
+
+        admin = login("admin", ADMIN_PASSWORD);
+    }
+
+    @Test
+    void approvalRoutesThroughManagerThenAdmin() throws Exception {
+        Fixture fixture = createFixture();
+
+        JsonNode created = postJson(fixture.applicant(), "/api/approvals",
+                Map.of("title", "差旅报销", "category", "EXPENSE", "content", "上海出差 3 天",
+                        "amount", 3200));
+        long requestId = created.path("data").asLong();
+        assertThat(requestId).isPositive();
+
+        // 申请人看不到待办
+        mockMvc.perform(get("/api/approvals/todo").session(fixture.applicant().session()))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.total").value(0));
+
+        // 主管有待办，并能通过第 1 步
+        mockMvc.perform(get("/api/approvals/todo").session(fixture.manager().session()))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.total").value(1))
+                .andExpect(jsonPath("$.data.records[0].currentStep").value(1));
+
+        postJson(fixture.manager(), "/api/approvals/" + requestId + "/approve",
+                Map.of("comment", "同意"))
+                .path("code");
+
+        // 主管已完成，不能再审
+        mockMvc.perform(post("/api/approvals/" + requestId + "/approve")
+                        .session(fixture.manager().session())
+                        .header(fixture.manager().headerName(), fixture.manager().token())
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{}"))
+                .andExpect(status().isForbidden());
+
+        // 轮到管理员
+        mockMvc.perform(get("/api/approvals/todo").session(admin.session()))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.total").value(1))
+                .andExpect(jsonPath("$.data.records[0].currentStep").value(2));
+
+        postJson(admin, "/api/approvals/" + requestId + "/approve", Map.of("comment", "批准"));
+
+        mockMvc.perform(get("/api/approvals/" + requestId).session(fixture.applicant().session()))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.status").value("APPROVED"))
+                .andExpect(jsonPath("$.data.steps.length()").value(2))
+                .andExpect(jsonPath("$.data.steps[0].status").value("APPROVED"))
+                .andExpect(jsonPath("$.data.steps[1].status").value("APPROVED"))
+                .andExpect(jsonPath("$.data.finishedAt").exists());
+    }
+
+    @Test
+    void applicantCannotApproveOwnRequest() throws Exception {
+        Fixture fixture = createFixture();
+        long requestId = createRequest(fixture);
+
+        MvcResult result = mockMvc.perform(post("/api/approvals/" + requestId + "/approve")
+                        .session(fixture.applicant().session())
+                        .header(fixture.applicant().headerName(), fixture.applicant().token())
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{}"))
+                .andExpect(status().isForbidden())
+                .andReturn();
+        assertThat(result.getResponse().getContentAsString(StandardCharsets.UTF_8)).contains("403");
+    }
+
+    @Test
+    void rejectRequiresComment() throws Exception {
+        Fixture fixture = createFixture();
+        long requestId = createRequest(fixture);
+
+        MvcResult result = mockMvc.perform(post("/api/approvals/" + requestId + "/reject")
+                        .session(fixture.manager().session())
+                        .header(fixture.manager().headerName(), fixture.manager().token())
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{}"))
+                .andExpect(status().isBadRequest())
+                .andReturn();
+        assertThat(result.getResponse().getContentAsString(StandardCharsets.UTF_8)).contains("驳回必须填写意见");
+
+        postJson(fixture.manager(), "/api/approvals/" + requestId + "/reject",
+                Map.of("comment", "金额超标"));
+
+        mockMvc.perform(get("/api/approvals/" + requestId).session(fixture.applicant().session()))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.status").value("REJECTED"))
+                .andExpect(jsonPath("$.data.steps[0].comment").value("金额超标"));
+    }
+
+    @Test
+    void withdrawStopsApproval() throws Exception {
+        Fixture fixture = createFixture();
+        long requestId = createRequest(fixture);
+
+        postJson(fixture.applicant(), "/api/approvals/" + requestId + "/withdraw", Map.of());
+
+        mockMvc.perform(get("/api/approvals/" + requestId).session(fixture.applicant().session()))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.status").value("WITHDRAWN"))
+                .andExpect(jsonPath("$.data.steps[0].status").value("SKIPPED"));
+
+        mockMvc.perform(post("/api/approvals/" + requestId + "/approve")
+                        .session(fixture.manager().session())
+                        .header(fixture.manager().headerName(), fixture.manager().token())
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{}"))
+                .andExpect(status().isBadRequest());
+    }
+
+    @Test
+    void strangerCannotViewRequest() throws Exception {
+        Fixture fixture = createFixture();
+        long requestId = createRequest(fixture);
+
+        Browser stranger = createUser("stranger", "路人甲", null);
+        mockMvc.perform(get("/api/approvals/" + requestId).session(stranger.session()))
+                .andExpect(status().isForbidden());
+    }
+
+    private long createRequest(Fixture fixture) throws Exception {
+        JsonNode created = postJson(fixture.applicant(), "/api/approvals",
+                Map.of("title", "采购申请", "category", "PURCHASE", "amount", 800));
+        long id = created.path("data").asLong();
+        assertThat(id).isPositive();
+        return id;
+    }
+
+    private Fixture createFixture() throws Exception {
+        Browser manager = createUser("manager", "部门主管", null);
+        Browser applicant = createUser("applicant", "申请人", null);
+
+        JsonNode department = postJson(admin, "/api/system/departments",
+                Map.of("code", "TECH", "name", "技术部", "managerId", idOf(manager)));
+        long departmentId = department.path("data").asLong();
+        assertThat(departmentId).isPositive();
+
+        // 把申请人放入该部门
+        mockMvc.perform(org.springframework.test.web.servlet.request.MockMvcRequestBuilders
+                        .put("/api/system/users/" + idOf(applicant))
+                        .session(admin.session())
+                        .header(admin.headerName(), admin.token())
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(objectMapper.writeValueAsString(Map.of("departmentId", departmentId))))
+                .andExpect(status().isOk());
+
+        return new Fixture(manager, applicant);
+    }
+
+    private Browser createUser(String username, String nickname, String departmentId) throws Exception {
+        Long userRoleId = jdbcTemplate.queryForObject(
+                "select id from sys_role where code = 'USER'", Long.class);
+        Map<String, Object> body = new java.util.HashMap<>();
+        body.put("username", username);
+        body.put("password", USER_PASSWORD);
+        body.put("nickname", nickname);
+        body.put("status", 0);
+        body.put("roleIds", List.of(userRoleId));
+        if (departmentId != null) {
+            body.put("departmentId", departmentId);
+        }
+        JsonNode created = postJson(admin, "/api/system/users", body);
+        long id = created.path("data").asLong();
+        assertThat(id).isPositive();
+        Browser browser = login(username, USER_PASSWORD);
+        browser.userId = id;
+        return browser;
+    }
+
+    private long idOf(Browser browser) {
+        return browser.userId;
+    }
+
+    private JsonNode postJson(Browser browser, String url, Map<String, ?> body) throws Exception {
+        MvcResult result = mockMvc.perform(post(url)
+                        .session(browser.session())
+                        .header(browser.headerName(), browser.token())
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(objectMapper.writeValueAsString(body)))
+                .andExpect(status().isOk())
+                .andReturn();
+        return objectMapper.readTree(result.getResponse().getContentAsString(StandardCharsets.UTF_8));
+    }
+
+    private Browser login(String username, String password) throws Exception {
+        MvcResult csrfResult = mockMvc.perform(get("/api/auth/csrf"))
+                .andExpect(status().isOk())
+                .andReturn();
+        JsonNode csrf = objectMapper.readTree(
+                csrfResult.getResponse().getContentAsString(StandardCharsets.UTF_8));
+        MockHttpSession session = (MockHttpSession) csrfResult.getRequest().getSession(false);
+        Browser browser = new Browser(session,
+                csrf.path("data").path("headerName").asText(),
+                csrf.path("data").path("token").asText());
+
+        MvcResult login = mockMvc.perform(post("/api/auth/login")
+                        .session(session)
+                        .header(browser.headerName(), browser.token())
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(objectMapper.writeValueAsString(
+                                Map.of("username", username, "password", password))))
+                .andExpect(status().isOk())
+                .andReturn();
+        assertThat(login.getResponse().getContentAsString(StandardCharsets.UTF_8)).contains("\"code\":0");
+        return browser;
+    }
+
+    private record Fixture(Browser manager, Browser applicant) {
+    }
+
+    private static final class Browser {
+        private final MockHttpSession session;
+        private final String headerName;
+        private final String token;
+        private long userId;
+
+        private Browser(MockHttpSession session, String headerName, String token) {
+            this.session = session;
+            this.headerName = headerName;
+            this.token = token;
+        }
+
+        private MockHttpSession session() {
+            return session;
+        }
+
+        private String headerName() {
+            return headerName;
+        }
+
+        private String token() {
+            return token;
+        }
+    }
+}

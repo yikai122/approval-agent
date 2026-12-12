@@ -8,6 +8,7 @@ import com.approval.system.dto.UserUpdateRequest;
 import com.approval.system.dto.UserView;
 import com.approval.system.entity.SysRole;
 import com.approval.system.entity.SysUser;
+import com.approval.system.mapper.SysDepartmentMapper;
 import com.approval.system.mapper.SysRoleMapper;
 import com.approval.system.mapper.SysUserMapper;
 import com.approval.system.mapper.SysUserRoleMapper;
@@ -34,6 +35,7 @@ public class UserService {
     private final SysUserMapper userMapper;
     private final SysRoleMapper roleMapper;
     private final SysUserRoleMapper userRoleMapper;
+    private final SysDepartmentMapper departmentMapper;
     private final PasswordEncoder passwordEncoder;
 
     public PageResult<UserView> page(long pageNo, long pageSize, String keyword) {
@@ -46,9 +48,11 @@ public class UserService {
 
         IPage<SysUser> result = userMapper.selectPage(new Page<>(pageNo, pageSize), wrapper);
         Map<Long, List<RoleBrief>> rolesByUser = loadRoles(result.getRecords().stream().map(SysUser::getId).toList());
+        Map<Long, String> departments = loadDepartments(result.getRecords());
 
         List<UserView> records = result.getRecords().stream()
-                .map(user -> toView(user, rolesByUser.getOrDefault(user.getId(), List.of())))
+                .map(user -> toView(user, rolesByUser.getOrDefault(user.getId(), List.of()),
+                        user.getDepartmentId() == null ? null : departments.get(user.getDepartmentId())))
                 .toList();
         return new PageResult<>(records, result.getTotal(), result.getCurrent(), result.getSize());
     }
@@ -61,7 +65,7 @@ public class UserService {
         List<RoleBrief> roles = roleMapper.findRolesByUserId(id).stream()
                 .map(role -> new RoleBrief(role.getId(), role.getCode(), role.getName()))
                 .toList();
-        return toView(user, roles);
+        return toView(user, roles, departmentName(user.getDepartmentId()));
     }
 
     @Transactional
@@ -75,6 +79,7 @@ public class UserService {
         user.setNickname(StringUtils.hasText(request.nickname()) ? request.nickname() : request.username());
         user.setEmail(request.email());
         user.setPhone(request.phone());
+        user.setDepartmentId(validateDepartment(request.departmentId()));
         user.setStatus(normalizeStatus(request.status()));
         user.setFailedAttempts(0);
         user.setMfaEnabled(false);
@@ -92,6 +97,7 @@ public class UserService {
         user.setNickname(request.nickname());
         user.setEmail(request.email());
         user.setPhone(request.phone());
+        user.setDepartmentId(validateDepartment(request.departmentId()));
         if (request.status() != null) {
             user.setStatus(normalizeStatus(request.status()));
         }
@@ -161,9 +167,41 @@ public class UserService {
         return status;
     }
 
-    private UserView toView(SysUser user, List<RoleBrief> roles) {
+    private Long validateDepartment(Long departmentId) {
+        if (departmentId == null) {
+            return null;
+        }
+        if (departmentMapper.selectById(departmentId) == null) {
+            throw new BusinessException("部门不存在");
+        }
+        return departmentId;
+    }
+
+    private String departmentName(Long departmentId) {
+        if (departmentId == null) {
+            return null;
+        }
+        var department = departmentMapper.selectById(departmentId);
+        return department == null ? null : department.getName();
+    }
+
+    private Map<Long, String> loadDepartments(List<SysUser> users) {
+        List<Long> ids = users.stream()
+                .map(SysUser::getDepartmentId)
+                .filter(java.util.Objects::nonNull)
+                .distinct()
+                .toList();
+        if (ids.isEmpty()) {
+            return Map.of();
+        }
+        Map<Long, String> result = new HashMap<>();
+        departmentMapper.selectBatchIds(ids).forEach(item -> result.put(item.getId(), item.getName()));
+        return result;
+    }
+
+    private UserView toView(SysUser user, List<RoleBrief> roles, String departmentName) {
         return new UserView(user.getId(), user.getUsername(), user.getNickname(), user.getEmail(),
-                user.getPhone(), user.getStatus(), Boolean.TRUE.equals(user.getMfaEnabled()),
-                roles, user.getLastLoginAt(), user.getCreatedAt());
+                user.getPhone(), user.getDepartmentId(), departmentName, user.getStatus(),
+                Boolean.TRUE.equals(user.getMfaEnabled()), roles, user.getLastLoginAt(), user.getCreatedAt());
     }
 }
