@@ -12,7 +12,7 @@ import java.util.List;
 public interface ApprovalRequestLineMapper extends BaseMapper<ApprovalRequestLine> {
 
     @Select("""
-            select * from approval_request_line
+            select * from order_item
              where request_revision_id = #{revisionId}
                and is_deleted = false
              order by line_no

@@ -12,7 +12,7 @@ import java.util.List;
 public interface ApprovalNodeInstanceMapper extends BaseMapper<ApprovalNodeInstance> {
 
     @Select("""
-            select * from approval_node_instance
+            select * from work_effort_node
              where instance_id = #{instanceId}
                and is_deleted = false
              order by length(node_code), node_code, id

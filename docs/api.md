@@ -243,10 +243,10 @@ PENDING → APPROVED / REJECTED / WITHDRAWN
 详情响应包含 `requestNo`、`lines`（明细行：项目、数量、单价、小计）、`steps`
 （每步的审批人、状态、意见、时间）与 `canApprove` / `canWithdraw`。
 
-单据结构：`approval_request` 存身份与状态，内容在 `approval_request_revision`，
-行项目在 `approval_request_line`；流程运行在 `approval_instance` / `approval_node_instance`，
-人工待办在 `approval_task`，操作流水追加到 `approval_action_record`。
-已提交单据不覆盖修改。
+单据结构（表名复用 OFBiz 实体名）：
+`order_header` 存身份与状态，内容在 `order_header_change`，行项目在 `order_item`；
+流程运行在 `work_effort` / `work_effort_node`，人工待办在 `work_effort_party_assignment`，
+操作流水追加到 `work_effort_status`。已提交单据不覆盖修改。
 
 ## 错误码
 

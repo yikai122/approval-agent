@@ -10,7 +10,7 @@ import org.apache.ibatis.annotations.Select;
 public interface ApprovalRequestRevisionMapper extends BaseMapper<ApprovalRequestRevision> {
 
     @Select("""
-            select * from approval_request_revision
+            select * from order_header_change
              where request_id = #{requestId}
                and is_deleted = false
              order by revision_no desc

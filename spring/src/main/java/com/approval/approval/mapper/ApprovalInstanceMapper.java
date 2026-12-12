@@ -10,7 +10,7 @@ import org.apache.ibatis.annotations.Select;
 public interface ApprovalInstanceMapper extends BaseMapper<ApprovalInstance> {
 
     @Select("""
-            select * from approval_instance
+            select * from work_effort
              where request_id = #{requestId}
                and is_deleted = false
             """)

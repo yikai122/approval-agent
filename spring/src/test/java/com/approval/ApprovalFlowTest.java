@@ -59,13 +59,13 @@ class ApprovalFlowTest {
                 sessionRegistry.removeSessionInformation(information.getSessionId());
             }
         }
-        jdbcTemplate.update("delete from approval_action_record");
-        jdbcTemplate.update("delete from approval_task");
-        jdbcTemplate.update("delete from approval_node_instance");
-        jdbcTemplate.update("delete from approval_instance");
-        jdbcTemplate.update("delete from approval_request_line");
-        jdbcTemplate.update("delete from approval_request_revision");
-        jdbcTemplate.update("delete from approval_request");
+        jdbcTemplate.update("delete from work_effort_status");
+        jdbcTemplate.update("delete from work_effort_party_assignment");
+        jdbcTemplate.update("delete from work_effort_node");
+        jdbcTemplate.update("delete from work_effort");
+        jdbcTemplate.update("delete from order_item");
+        jdbcTemplate.update("delete from order_header_change");
+        jdbcTemplate.update("delete from order_header");
         jdbcTemplate.update("delete from sys_user_roles where user_id in "
                 + "(select id from sys_user where username <> 'admin')");
         jdbcTemplate.update("delete from sys_dept");

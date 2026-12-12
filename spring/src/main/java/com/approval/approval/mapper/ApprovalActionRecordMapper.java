@@ -12,7 +12,7 @@ import java.util.List;
 public interface ApprovalActionRecordMapper extends BaseMapper<ApprovalActionRecord> {
 
     @Select("""
-            select * from approval_action_record
+            select * from work_effort_status
              where instance_id = #{instanceId}
                and is_deleted = false
              order by id

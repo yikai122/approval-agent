@@ -13,7 +13,7 @@ import java.time.OffsetDateTime;
 
 @Data
 @EqualsAndHashCode(callSuper = true)
-@TableName(value = "approval_instance", autoResultMap = true)
+@TableName(value = "work_effort", autoResultMap = true)
 public class ApprovalInstance extends BaseEntity {
 
     @TableId(type = IdType.AUTO)

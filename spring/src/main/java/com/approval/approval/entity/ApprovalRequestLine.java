@@ -13,7 +13,7 @@ import java.math.BigDecimal;
 
 @Data
 @EqualsAndHashCode(callSuper = true)
-@TableName(value = "approval_request_line", autoResultMap = true)
+@TableName(value = "order_item", autoResultMap = true)
 public class ApprovalRequestLine extends BaseEntity {
 
     @TableId(type = IdType.AUTO)

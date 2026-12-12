@@ -11,7 +11,7 @@ import java.time.OffsetDateTime;
 
 @Data
 @EqualsAndHashCode(callSuper = true)
-@TableName("approval_request")
+@TableName("order_header")
 public class ApprovalRequest extends BaseEntity {
 
     @TableId(type = IdType.AUTO)

@@ -9,7 +9,7 @@ import lombok.EqualsAndHashCode;
 
 @Data
 @EqualsAndHashCode(callSuper = true)
-@TableName("approval_action_record")
+@TableName("work_effort_status")
 public class ApprovalActionRecord extends BaseEntity {
 
     @TableId(type = IdType.AUTO)

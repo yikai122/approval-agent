@@ -61,13 +61,13 @@ class AuthFlowTest {
                 USERNAME);
 
         // 其它用例会创建用户/部门/审批单，这里清理干净，保证计数断言稳定
-        jdbcTemplate.update("delete from approval_action_record");
-        jdbcTemplate.update("delete from approval_task");
-        jdbcTemplate.update("delete from approval_node_instance");
-        jdbcTemplate.update("delete from approval_instance");
-        jdbcTemplate.update("delete from approval_request_line");
-        jdbcTemplate.update("delete from approval_request_revision");
-        jdbcTemplate.update("delete from approval_request");
+        jdbcTemplate.update("delete from work_effort_status");
+        jdbcTemplate.update("delete from work_effort_party_assignment");
+        jdbcTemplate.update("delete from work_effort_node");
+        jdbcTemplate.update("delete from work_effort");
+        jdbcTemplate.update("delete from order_item");
+        jdbcTemplate.update("delete from order_header_change");
+        jdbcTemplate.update("delete from order_header");
         jdbcTemplate.update("delete from sys_user_roles where user_id in "
                 + "(select id from sys_user where username <> ?)", USERNAME);
         jdbcTemplate.update("update sys_user set dept_id = null where username <> ?", USERNAME);
