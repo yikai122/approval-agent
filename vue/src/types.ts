@@ -231,3 +231,43 @@ export interface RolePayload {
   description?: string
   permissionIds?: number[]
 }
+
+export interface RefVendorView {
+  id: number
+  vendorCode: string
+  name: string
+  normalizedName: string
+  status: number
+  isSynthetic: boolean
+}
+
+export interface RefInvoiceView {
+  id: number
+  invoiceNo: string
+  vendorId: number
+  amount: number
+  currency: string
+  invoiceDate: string
+  status: string
+}
+
+export interface RefBudgetView {
+  id: number
+  deptId: number
+  periodCode: string
+  totalAmount: number
+  usedAmount: number
+  versionNo: number
+  status: number
+}
+
+export interface RefPolicyView {
+  id: number
+  policyCode: string
+  title: string
+  versionNo: number
+  effectiveFrom: string
+  effectiveTo?: string
+  status: number
+  sourceName: string
+}

@@ -9,6 +9,10 @@ export function fetchUsers(params: { page: number; size: number; keyword?: strin
   })
 }
 
+export function fetchUser(id: number) {
+  return request<UserView>({ url: `/system/users/${id}`, method: 'get' })
+}
+
 export function createUser(payload: UserPayload) {
   return request<number>({ url: '/system/users', method: 'post', data: payload })
 }

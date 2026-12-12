@@ -2,7 +2,7 @@
 import { computed } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { ElMessageBox } from 'element-plus'
-import { Document, Lock, OfficeBuilding, Share, SwitchButton, Tickets } from '@element-plus/icons-vue'
+import { Collection, Document, Lock, OfficeBuilding, Share, SwitchButton, Tickets } from '@element-plus/icons-vue'
 import { useAuthStore } from '@/stores/auth'
 
 const auth = useAuthStore()
@@ -28,6 +28,11 @@ const menus = computed(() => {
         { path: '/approvals/cc', title: '抄送', permission: 'order:view' },
         { path: '/approvals/initiated', title: '已发起', permission: 'order:view' },
       ],
+    },
+    {
+      title: '参考数据',
+      icon: Collection,
+      children: [{ path: '/reference', title: '供应商与制度', permission: 'order:view' }],
     },
     {
       title: '工作流',
@@ -87,7 +92,7 @@ async function handleCommand(command: string) {
       </div>
       <el-menu
         :default-active="route.path"
-        :default-openeds="['单据中心', '审批中心', '工作流', '系统管理']"
+        :default-openeds="['单据中心', '审批中心', '参考数据', '工作流', '系统管理']"
         router
         class="menu"
         background-color="transparent"

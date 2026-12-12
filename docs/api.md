@@ -258,6 +258,25 @@ DRAFT / WITHDRAWN → 已删除
 流程运行在 `work_effort` / `work_effort_node`，人工待办在 `work_effort_party_assignment`，
 操作流水追加到 `work_effort_status`。已提交单据不覆盖修改。
 
+## 参考数据
+
+只读接口，服务于单据查看与审批判断；参考层只由导入脚本写入，不提供写接口。
+权限复用 `order:view`（参考数据不单独设权限码）。
+
+| 方法 | 路径 | 权限 | 说明 |
+|---|---|---|---|
+| GET | `/api/reference/vendors?keyword=` | `order:view` | 供应商列表，按名称模糊搜索，最多 50 条 |
+| GET | `/api/reference/invoices?vendorId=` | `order:view` | 该供应商的历史发票，按开票日期倒序，最多 50 条 |
+| GET | `/api/reference/budgets?deptId=&periodCode=` | `order:view` | 部门某期间的生效预算；无记录时 `data=null` |
+| GET | `/api/reference/policies?policyCode=` | `order:view` | 当前生效的制度版本；`policyCode` 为空时返回全部，最多 50 条 |
+
+响应字段：
+
+- 供应商：`id`、`vendorCode`、`name`、`normalizedName`、`status`、`isSynthetic`
+- 发票：`id`、`invoiceNo`、`vendorId`、`amount`、`currency`、`invoiceDate`、`status`
+- 预算：`id`、`deptId`、`periodCode`、`totalAmount`、`usedAmount`、`versionNo`、`status`
+- 制度：`id`、`policyCode`、`title`、`versionNo`、`effectiveFrom`、`effectiveTo`、`status`、`sourceName`
+
 ## 流程定义
 
 | 方法 | 路径 | 权限 | 说明 |

@@ -82,6 +82,12 @@ const routes: RouteRecordRaw[] = [
         meta: { title: '单据详情', permission: 'order:view' },
       },
       {
+        path: 'reference',
+        name: 'reference',
+        component: () => import('@/views/ReferenceListView.vue'),
+        meta: { title: '参考数据', permission: 'order:view' },
+      },
+      {
         path: 'workflows',
         name: 'workflows',
         component: () => import('@/views/WorkflowListView.vue'),
