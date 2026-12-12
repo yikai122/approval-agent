@@ -1,11 +1,11 @@
 <script setup lang="ts">
-import { computed, nextTick, reactive, ref } from 'vue'
-import { ElMessage, type FormInstance, type FormRules } from 'element-plus'
-import { Key, Lock } from '@element-plus/icons-vue'
+import { computed, nextTick, onMounted, reactive, ref } from 'vue'
+import { ElMessage, ElMessageBox, type FormInstance, type FormRules } from 'element-plus'
+import { Key, Lock, Refresh } from '@element-plus/icons-vue'
 import QRCode from 'qrcode'
-import { disableMfa, enableMfa, setupMfa } from '@/api/auth'
+import { disableMfa, enableMfa, fetchSessions, kickSession, setupMfa } from '@/api/auth'
 import { useAuthStore } from '@/stores/auth'
-import type { MfaSetup } from '@/types'
+import type { MfaSetup, SessionView } from '@/types'
 
 const auth = useAuthStore()
 
@@ -32,6 +32,66 @@ const codeRules: FormRules = {
 }
 
 const mfaEnabled = computed(() => auth.user?.mfaEnabled ?? false)
+
+const sessions = ref<SessionView[]>([])
+const sessionsLoading = ref(false)
+
+function formatTime(value?: number): string {
+  if (!value) {
+    return '-'
+  }
+  const date = new Date(value)
+  return Number.isNaN(date.getTime()) ? '-' : date.toLocaleString('zh-CN')
+}
+
+function shortAgent(value?: string): string {
+  if (!value) {
+    return '未知设备'
+  }
+  return value.length > 60 ? `${value.slice(0, 60)}…` : value
+}
+
+function asSession(row: unknown): SessionView {
+  return row as SessionView
+}
+
+async function loadSessions() {
+  sessionsLoading.value = true
+  try {
+    sessions.value = await fetchSessions()
+  } catch (error) {
+    ElMessage.error((error as Error).message)
+  } finally {
+    sessionsLoading.value = false
+  }
+}
+
+async function removeSession(row: SessionView) {  try {
+    await ElMessageBox.confirm(
+      row.current ? '退出当前会话后需要重新登录，确定继续吗？' : '确定让该会话立即下线吗？',
+      '会话下线',
+      { type: 'warning', confirmButtonText: '下线', cancelButtonText: '取消' },
+    )
+  } catch {
+    return
+  }
+  try {
+    await kickSession(row.id)
+    if (row.current) {
+      ElMessage.success('当前会话已退出')
+      window.location.href = '/login'
+      return
+    }
+    ElMessage.success('会话已下线')
+    await loadSessions()
+  } catch (error) {
+    ElMessage.error((error as Error).message)
+  }
+}
+
+onMounted(() => {
+  void loadSessions()
+})
 
 async function openSetup() {
   saving.value = true
@@ -143,6 +203,47 @@ async function copySecret() {
         开启双因素认证
       </el-button>
       <el-button v-else type="danger" plain :icon="Lock" @click="openDisable">关闭双因素认证</el-button>
+    </el-card>
+
+    <el-card shadow="never" class="block">
+      <template #header>
+        <div class="card-header">
+          <span>在线会话</span>
+          <el-button link type="primary" :icon="Refresh" :loading="sessionsLoading" @click="loadSessions">
+            刷新
+          </el-button>
+        </div>
+      </template>
+      <p class="muted">
+        当前账号最多保留 2 个同时在线会话。发现陌生设备时，尽快下线并修改密码。
+      </p>
+      <el-table v-loading="sessionsLoading" :data="sessions" border size="small">
+        <el-table-column label="登录时间" width="170">
+          <template #default="{ row }">{{ formatTime(row.loginAt) }}</template>
+        </el-table-column>
+        <el-table-column label="最近活跃" width="170">
+          <template #default="{ row }">{{ formatTime(row.lastSeenAt) }}</template>
+        </el-table-column>
+        <el-table-column prop="ip" label="IP" width="140" />
+        <el-table-column label="客户端" min-width="220">
+          <template #default="{ row }">
+            <span :title="row.userAgent">{{ shortAgent(row.userAgent) }}</span>
+          </template>
+        </el-table-column>
+        <el-table-column label="状态" width="90" align="center">
+          <template #default="{ row }">
+            <el-tag v-if="row.current" type="success" size="small">当前</el-tag>
+            <el-tag v-else type="info" size="small">在线</el-tag>
+          </template>
+        </el-table-column>
+        <el-table-column label="操作" width="100" align="center">
+          <template #default="{ row }">
+            <el-button link type="danger" @click="removeSession(asSession(row))">
+              {{ row.current ? '退出' : '下线' }}
+            </el-button>
+          </template>
+        </el-table-column>
+      </el-table>
     </el-card>
 
     <el-dialog v-model="setupVisible" title="开启双因素认证" width="460px" destroy-on-close>

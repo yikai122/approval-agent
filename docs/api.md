@@ -15,13 +15,41 @@
 | 方法 | 路径 | 鉴权 | 说明 |
 |---|---|---|---|
 | GET | `/api/auth/csrf` | 公开 | 获取 CSRF token，同时建立匿名会话 |
+| GET | `/api/auth/captcha` | 公开 | 获取图形验证码（PNG Base64，2 分钟有效，一次性） |
 | POST | `/api/auth/login` | 公开 | 用户名密码登录；若开启 MFA 返回 `mfaRequired=true` |
 | POST | `/api/auth/login/mfa` | 公开 | 提交 6 位动态码，完成登录 |
 | GET | `/api/auth/me` | 登录 | 当前用户、角色、权限 |
 | POST | `/api/auth/logout` | 登录 | 销毁会话 |
+| GET | `/api/auth/sessions` | 登录 | 本人在线会话列表 |
+| DELETE | `/api/auth/sessions/{id}` | 登录 | 把指定会话踢下线 |
 | POST | `/api/auth/mfa/setup` | 登录 | 生成 TOTP 密钥与 otpauth URI（不落库） |
 | POST | `/api/auth/mfa/enable` | 登录 | 校验动态码后启用 MFA |
 | POST | `/api/auth/mfa/disable` | 登录 | 密码 + 动态码校验后关闭 MFA |
+
+### GET /api/auth/captcha
+
+```json
+{ "code": 0, "message": "ok", "data": { "image": "data:image/png;base64,...", "expiresIn": 120 } }
+```
+
+连续失败 2 次后（同一会话或该账号累计），登录必须携带验证码。验证码一次性，校验失败也会作废。
+
+### GET /api/auth/sessions
+
+```json
+{
+  "code": 0,
+  "data": [
+    { "id": "3f2b...", "ip": "10.0.0.8", "userAgent": "Mozilla/5.0 ...", "loginAt": 1765540000000, "lastSeenAt": 1765541800000, "current": true }
+  ]
+}
+```
+
+`id` 是随机串，与会话 Cookie 的值无关，仅用于踢线接口。
+
+### DELETE /api/auth/sessions/{id}
+
+成功返回 `{ "code": 0 }`。目标会话的下一次请求返回 `401 会话已失效，请重新登录`。
 
 ### GET /api/auth/csrf
 
@@ -32,8 +60,10 @@
 ### POST /api/auth/login
 
 ```json
-{ "username": "admin", "password": "********" }
+{ "username": "admin", "password": "********", "captchaCode": "A3KD" }
 ```
+
+`captchaCode` 在未触发验证码时可省略；服务端要求验证码时缺失会返回 `code=4002`。
 
 未开启 MFA：
 
@@ -162,7 +192,8 @@
 | HTTP | code | 场景 |
 |---|---|---|
 | 400 | 400 | 参数校验失败、业务规则不满足 |
-| 401 | 401 | 未登录、会话过期、密码错误、MFA 失败 |
+| 400 | 4002 | 需要图形验证码，或其校验失败 |
+| 401 | 401 | 未登录、会话过期或已被踢下线、密码错误、MFA 失败 |
 | 403 | 403 | 权限不足或 CSRF 校验失败 |
 | 404 | 404 | 资源不存在 |
 | 409 | 409 | 唯一约束冲突、存在关联引用 |

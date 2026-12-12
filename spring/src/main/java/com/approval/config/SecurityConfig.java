@@ -3,6 +3,7 @@ package com.approval.config;
 import com.approval.security.RestAccessDeniedHandler;
 import com.approval.security.RestAuthenticationEntryPoint;
 import com.approval.security.SessionAbsoluteTimeoutFilter;
+import com.approval.security.SessionRevocationFilter;
 import com.approval.security.SpaCsrfTokenRequestHandler;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
@@ -113,7 +114,7 @@ public class SecurityConfig {
                         .maximumSessions(2)
                         .sessionRegistry(sessionRegistry))
                 .authorizeHttpRequests(auth -> auth
-                        .requestMatchers("/api/auth/csrf", "/api/auth/login", "/api/auth/login/mfa").permitAll()
+                        .requestMatchers("/api/auth/csrf", "/api/auth/captcha", "/api/auth/login", "/api/auth/login/mfa").permitAll()
                         .requestMatchers(HttpMethod.GET, "/actuator/health").permitAll()
                         .requestMatchers("/actuator/**").denyAll()
                         .anyRequest().authenticated())
@@ -123,7 +124,8 @@ public class SecurityConfig {
                 .headers(headers -> headers
                         .frameOptions(frame -> frame.deny())
                         .contentTypeOptions(Customizer.withDefaults()))
-                .addFilterAfter(new SessionAbsoluteTimeoutFilter(properties), SecurityContextHolderFilter.class);
+                .addFilterAfter(new SessionAbsoluteTimeoutFilter(properties), SecurityContextHolderFilter.class)
+                .addFilterAfter(new SessionRevocationFilter(sessionRegistry), SessionAbsoluteTimeoutFilter.class);
 
         return http.build();
     }

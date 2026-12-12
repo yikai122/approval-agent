@@ -17,6 +17,12 @@
 > 当前 `SESSION_COOKIE_SECURE=false`，因为还在用 `http://127.0.0.1:8080` 直连验证；
 > **接上公网 HTTPS 之前必须改回 `true`**，否则 Cookie 会被浏览器当作明文传输。
 
+> 图形验证码用 Java2D 渲染，运行环境需要：
+> `fonts-dejavu-core`（提供字体）与 `libharfbuzz0b`、`libfreetype6`（字体引擎）。
+> Ubuntu 最小安装默认没有，已在部署脚本中补装；systemd 单元里设置了
+> `XDG_CACHE_HOME=/tmp` 给 fontconfig 一个可写缓存目录，否则日志会持续刷
+> `Fontconfig error: No writable cache directories`。
+
 
 
 拓扑：

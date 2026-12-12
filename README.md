@@ -64,8 +64,9 @@ uv run pytest
 
 - 前端不存 token，登录态由 `HttpOnly; Secure; SameSite=Lax` Cookie 承载
 - 写请求必须带 `X-XSRF-TOKEN`（值来自 `GET /api/auth/csrf`，只存内存）
-- 密码 BCrypt strength 12；连续 5 次失败锁定 15 分钟
+- 密码 BCrypt strength 12；连续 5 次失败锁定 15 分钟；失败 2 次后要求图形验证码
 - 会话空闲 30 分钟、绝对上限 8 小时、并发最多 2
+- 「账号安全」页可查看在线会话并踢下线，被踢会话下一次请求返回 401
 - 用户/角色/权限的增删改全部写审计日志
 - 管理员必须开启 TOTP
 

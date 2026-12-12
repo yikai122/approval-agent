@@ -71,6 +71,20 @@ export interface MfaSetup {
   otpauthUri: string
 }
 
+export interface CaptchaView {
+  image: string
+  expiresIn: number
+}
+
+export interface SessionView {
+  id: string
+  ip: string
+  userAgent: string
+  loginAt: number
+  lastSeenAt: number
+  current: boolean
+}
+
 export interface UserPayload {
   username?: string
   password?: string

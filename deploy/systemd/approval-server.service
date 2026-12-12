@@ -13,6 +13,8 @@ WorkingDirectory=/opt/approval
 # 数据库密码、MFA 密钥等只放在这里，权限 600
 EnvironmentFile=/etc/approval/approval.env
 Environment=SPRING_PROFILES_ACTIVE=prod
+# 验证码用 Java2D 渲染，给 fontconfig 一个可写的缓存目录（服务对 /tmp 私有）
+Environment=XDG_CACHE_HOME=/tmp
 
 ExecStart=/usr/bin/java -XX:MaxRAMPercentage=55 -XX:+ExitOnOutOfMemoryError -jar /opt/approval/approval-server.jar
 SuccessExitStatus=143

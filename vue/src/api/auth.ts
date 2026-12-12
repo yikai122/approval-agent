@@ -1,11 +1,11 @@
 import { request } from './http'
-import type { CsrfInfo, CurrentUser, LoginResult, MfaSetup } from '@/types'
+import type { CaptchaView, CsrfInfo, CurrentUser, LoginResult, MfaSetup, SessionView } from '@/types'
 
-export function login(username: string, password: string) {
+export function login(username: string, password: string, captchaCode?: string) {
   return request<LoginResult>({
     url: '/auth/login',
     method: 'post',
-    data: { username, password },
+    data: { username, password, captchaCode },
   })
 }
 
@@ -27,6 +27,18 @@ export function logout() {
 
 export function fetchCsrfInfo() {
   return request<CsrfInfo>({ url: '/auth/csrf', method: 'get' })
+}
+
+export function fetchCaptcha() {
+  return request<CaptchaView>({ url: '/auth/captcha', method: 'get' })
+}
+
+export function fetchSessions() {
+  return request<SessionView[]>({ url: '/auth/sessions', method: 'get' })
+}
+
+export function kickSession(id: string) {
+  return request<void>({ url: `/auth/sessions/${id}`, method: 'delete' })
 }
 
 export function setupMfa() {

@@ -41,8 +41,8 @@ export const useAuthStore = defineStore('auth', () => {
     }
   }
 
-  async function login(username: string, password: string): Promise<LoginResult> {
-    const result = await apiLogin(username, password)
+  async function login(username: string, password: string, captchaCode?: string): Promise<LoginResult> {
+    const result = await apiLogin(username, password, captchaCode)
     if (!result.mfaRequired) {
       user.value = result.user ?? null
       ready.value = true
@@ -57,7 +57,8 @@ export const useAuthStore = defineStore('auth', () => {
     return result
   }
 
-  async function logout(): Promise<void> {    try {
+  async function logout(): Promise<void> {
+    try {
       await apiLogout()
     } finally {
       clear()

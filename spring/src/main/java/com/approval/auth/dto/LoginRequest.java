@@ -10,6 +10,9 @@ public record LoginRequest(
 
         @NotBlank(message = "请输入密码")
         @Size(max = 128, message = "密码过长")
-        String password
+        String password,
+
+        @Size(max = 8, message = "验证码过长")
+        String captchaCode
 ) {
 }

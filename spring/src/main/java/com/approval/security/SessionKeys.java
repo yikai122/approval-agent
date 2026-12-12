@@ -16,6 +16,13 @@ public final class SessionKeys {
     /** 绑定阶段的临时密钥（未落库）。 */
     public static final String MFA_SETUP_SECRET = "APPROVAL_MFA_SETUP_SECRET";
 
+    /** 图形验证码答案与过期时间。 */
+    public static final String CAPTCHA_CODE = "APPROVAL_CAPTCHA_CODE";
+    public static final String CAPTCHA_EXPIRES_AT = "APPROVAL_CAPTCHA_EXPIRES_AT";
+
+    /** 当前会话内的登录失败次数，用于决定何时要求验证码。 */
+    public static final String LOGIN_FAIL_COUNT = "APPROVAL_LOGIN_FAIL_COUNT";
+
     private SessionKeys() {
     }
 }

@@ -1,6 +1,7 @@
 package com.approval.auth;
 
 import com.approval.audit.AuditService;
+import com.approval.auth.dto.CaptchaView;
 import com.approval.auth.dto.CsrfView;
 import com.approval.auth.dto.CurrentUserView;
 import com.approval.auth.dto.LoginRequest;
@@ -42,6 +43,7 @@ import org.springframework.web.bind.annotation.RestController;
 import java.time.Duration;
 import java.util.Optional;
 import java.util.OptionalLong;
+import java.util.UUID;
 
 @RestController
 @RequestMapping("/api/auth")
@@ -51,6 +53,11 @@ public class AuthController {
     private static final int MFA_MAX_ATTEMPTS = 5;
     private static final Duration MFA_TTL = Duration.ofMinutes(5);
     private static final String ISSUER = "Approval";
+
+    /** 业务码：需要图形验证码。前端据此展示验证码输入框。 */
+    public static final int CAPTCHA_REQUIRED_CODE = 4002;
+
+    private static final int USER_AGENT_MAX_LENGTH = 255;
 
     private final AuthenticationManager authenticationManager;
     private final SessionAuthenticationStrategy sessionAuthenticationStrategy;
@@ -63,6 +70,8 @@ public class AuthController {
     private final PasswordEncoder passwordEncoder;
     private final SessionRegistry sessionRegistry;
     private final CsrfTokenRepository csrfTokenRepository;
+    private final CaptchaService captchaService;
+    private final SessionMetaRegistry sessionMetaRegistry;
 
     private final HttpSessionSecurityContextRepository contextRepository =
             new HttpSessionSecurityContextRepository();
@@ -77,16 +86,35 @@ public class AuthController {
         return ApiResponse.ok(new CsrfView(token.getHeaderName(), token.getToken()));
     }
 
+    @GetMapping("/captcha")
+    public ApiResponse<CaptchaView> captcha(HttpServletRequest request) {
+        return ApiResponse.ok(captchaService.generate(request.getSession(true)));
+    }
+
     @PostMapping("/login")
     public ApiResponse<LoginResponse> login(@Valid @RequestBody LoginRequest body,
                                             HttpServletRequest request,
                                             HttpServletResponse response) {
+        HttpSession session = request.getSession(true);
+
+        // 验证码先于密码校验，避免绕过人机校验去撞库
+        if (loginAttemptService.isCaptchaRequired(body.username(), session)) {
+            if (!captchaService.verify(session, body.captchaCode())) {
+                auditService.record("LOGIN_CAPTCHA", "FAILED", null, body.username(), "USER", null,
+                        "invalid captcha", request);
+                throw new BusinessException(HttpStatus.BAD_REQUEST, CAPTCHA_REQUIRED_CODE,
+                        body.captchaCode() == null || body.captchaCode().isBlank()
+                                ? "请输入图形验证码"
+                                : "图形验证码错误");
+            }
+        }
+
         Authentication authentication;
         try {
             authentication = authenticationManager.authenticate(
                     new UsernamePasswordAuthenticationToken(body.username(), body.password()));
         } catch (AuthenticationException ex) {
-            loginAttemptService.onFailure(body.username());
+            loginAttemptService.onFailure(body.username(), session);
             auditService.record("LOGIN", "FAILED", null, body.username(), "USER", null,
                     ex.getClass().getSimpleName(), request);
             throw ex;
@@ -94,7 +122,6 @@ public class AuthController {
 
         LoginUser user = (LoginUser) authentication.getPrincipal();
         if (user.isMfaEnabled()) {
-            HttpSession session = request.getSession(true);
             session.setAttribute(SessionKeys.MFA_PENDING_USER_ID, user.getId());
             session.setAttribute(SessionKeys.MFA_PENDING_EXPIRES_AT,
                     System.currentTimeMillis() + MFA_TTL.toMillis());
@@ -105,7 +132,7 @@ public class AuthController {
         }
 
         establishSession(authentication, request, response);
-        loginAttemptService.onSuccess(user.getId());
+        loginAttemptService.onSuccess(user.getId(), session);
         auditService.record("LOGIN", "SUCCESS", user.getId(), user.getUsername(),
                 "USER", String.valueOf(user.getId()), request);
         return ApiResponse.ok(LoginResponse.authenticated(toView(user)));
@@ -149,7 +176,7 @@ public class AuthController {
         Authentication authentication = new UsernamePasswordAuthenticationToken(
                 loginUser, null, loginUser.getAuthorities());
         establishSession(authentication, request, response);
-        loginAttemptService.onSuccess(userId);
+        loginAttemptService.onSuccess(userId, session);
         auditService.record("LOGIN", "SUCCESS", userId, user.getUsername(),
                 "USER", String.valueOf(userId), request);
         return ApiResponse.ok(LoginResponse.authenticated(toView(loginUser)));
@@ -166,6 +193,7 @@ public class AuthController {
         HttpSession session = request.getSession(false);
         if (session != null) {
             sessionRegistry.removeSessionInformation(session.getId());
+            sessionMetaRegistry.remove(session.getId());
             session.invalidate();
         }
         SecurityContextHolder.clearContext();
@@ -229,7 +257,34 @@ public class AuthController {
         context.setAuthentication(authentication);
         SecurityContextHolder.setContext(context);
         contextRepository.saveContext(context, request, response);
-        request.getSession(true).setAttribute(SessionKeys.LOGIN_AT, System.currentTimeMillis());
+
+        HttpSession session = request.getSession(true);
+        long now = System.currentTimeMillis();
+        session.setAttribute(SessionKeys.LOGIN_AT, now);
+        session.removeAttribute(SessionKeys.CAPTCHA_CODE);
+        session.removeAttribute(SessionKeys.CAPTCHA_EXPIRES_AT);
+
+        LoginUser user = (LoginUser) authentication.getPrincipal();
+        sessionMetaRegistry.register(new SessionMeta(
+                UUID.randomUUID().toString(),
+                session.getId(),
+                user.getId(),
+                user.getUsername(),
+                clientIp(request),
+                truncate(request.getHeader("User-Agent")),
+                now));
+    }
+
+    private String clientIp(HttpServletRequest request) {
+        String address = request.getRemoteAddr();
+        return address == null ? "" : address;
+    }
+
+    private String truncate(String value) {
+        if (value == null || value.isBlank()) {
+            return "";
+        }
+        return value.length() <= USER_AGENT_MAX_LENGTH ? value : value.substring(0, USER_AGENT_MAX_LENGTH);
     }
 
     private CurrentUserView toView(LoginUser user) {

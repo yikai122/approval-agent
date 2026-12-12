@@ -3,7 +3,10 @@ import { reactive, ref } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { ElMessage, type FormInstance, type FormRules } from 'element-plus'
 import { Lock, User } from '@element-plus/icons-vue'
+import { fetchCaptcha } from '@/api/auth'
+import { ApiError } from '@/api/http'
 import { useAuthStore } from '@/stores/auth'
+import type { CaptchaView } from '@/types'
 
 const auth = useAuthStore()
 const route = useRoute()
@@ -19,6 +22,13 @@ const form = reactive({
   password: '',
 })
 
+// 验证码：连续失败 2 次后出现，服务端也会强制校验
+const failCount = ref(0)
+const captcha = ref<CaptchaView | null>(null)
+const captchaCode = ref('')
+const captchaLoading = ref(false)
+const captchaRequired = ref(false)
+
 const rules: FormRules = {
   username: [{ required: true, message: '请输入用户名', trigger: 'blur' }],
   password: [{ required: true, message: '请输入密码', trigger: 'blur' }],
@@ -29,6 +39,32 @@ function redirectAfterLogin() {
   void router.replace(target.startsWith('/') ? target : '/')
 }
 
+async function loadCaptcha() {
+  captchaLoading.value = true
+  try {
+    captcha.value = await fetchCaptcha()
+    captchaCode.value = ''
+  } catch {
+    captcha.value = null
+  } finally {
+    captchaLoading.value = false
+  }
+}
+
+async function requireCaptcha() {
+  if (!captchaRequired.value) {
+    captchaRequired.value = true
+  }
+  await loadCaptcha()
+}
+
+function resetCaptcha() {
+  failCount.value = 0
+  captchaRequired.value = false
+  captcha.value = null
+  captchaCode.value = ''
+}
+
 async function submit() {
   if (!formRef.value) {
     return
@@ -37,9 +73,14 @@ async function submit() {
   if (!valid) {
     return
   }
+  if (captchaRequired.value && !captchaCode.value.trim()) {
+    ElMessage.warning('请输入图形验证码')
+    return
+  }
   loading.value = true
   try {
-    const result = await auth.login(form.username, form.password)
+    const result = await auth.login(form.username, form.password, captchaCode.value.trim() || undefined)
+    resetCaptcha()
     if (result.mfaRequired) {
       step.value = 'mfa'
       ElMessage.info('该账号已开启双因素认证')
@@ -47,7 +88,15 @@ async function submit() {
     }
     redirectAfterLogin()
   } catch (error) {
+    const code = error instanceof ApiError ? error.code : 0
     ElMessage.error((error as Error).message)
+    failCount.value += 1
+    // 4002 表示服务端要求验证码；本地连续失败 2 次也提前展示
+    if (code === 4002 || failCount.value >= 2) {
+      await requireCaptcha()
+    } else if (captchaRequired.value) {
+      await loadCaptcha()
+    }
   } finally {
     loading.value = false
   }
@@ -102,6 +151,26 @@ async function submitMfa() {
             autocomplete="current-password"
             @keyup.enter="submit"
           />
+        </el-form-item>
+        <el-form-item v-if="captchaRequired" class="captcha-item">
+          <div class="captcha-row">
+            <el-input
+              v-model="captchaCode"
+              maxlength="4"
+              placeholder="验证码"
+              autocomplete="off"
+              @keyup.enter="submit"
+            />
+            <button
+              type="button"
+              class="captcha-image"
+              :title="'看不清？点击刷新'"
+              @click="loadCaptcha"
+            >
+              <img v-if="captcha && !captchaLoading" :src="captcha.image" alt="验证码" />
+              <span v-else class="captcha-loading">加载中</span>
+            </button>
+          </div>
         </el-form-item>
         <el-button type="primary" class="submit" :loading="loading" @click="submit">登 录</el-button>
       </el-form>
@@ -179,6 +248,45 @@ async function submitMfa() {
 .submit {
   width: 100%;
   margin-top: 6px;
+}
+
+.captcha-item :deep(.el-form-item__content) {
+  display: block;
+}
+
+.captcha-row {
+  display: flex;
+  gap: 10px;
+  width: 100%;
+}
+
+.captcha-row .el-input {
+  flex: 1;
+}
+
+.captcha-image {
+  width: 120px;
+  height: 40px;
+  padding: 0;
+  border: 1px solid #dcdfe6;
+  border-radius: 6px;
+  background: #f5f7fb;
+  cursor: pointer;
+  overflow: hidden;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.captcha-image img {
+  width: 100%;
+  height: 100%;
+  display: block;
+}
+
+.captcha-loading {
+  font-size: 12px;
+  color: #909399;
 }
 
 .mfa-tip {
