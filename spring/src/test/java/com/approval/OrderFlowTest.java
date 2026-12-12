@@ -21,8 +21,10 @@ import java.util.List;
 import java.util.Map;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.delete;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.put;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
@@ -124,6 +126,77 @@ class OrderFlowTest {
                 .andExpect(jsonPath("$.data.tasks[0].status").value("APPROVED"))
                 .andExpect(jsonPath("$.data.tasks[1].status").value("APPROVED"))
                 .andExpect(jsonPath("$.data.finishedAt").exists());
+    }
+
+    @Test
+    void draftLifecycleSavesUpdatesSubmitsAndDeletes() throws Exception {
+        Fixture fixture = createFixture();
+
+        JsonNode created = postJson(fixture.applicant(), "/api/orders/draft", Map.of(
+                "title", "暂存采购单",
+                "orderType", "PURCHASE",
+                "items", List.of(
+                        Map.of("itemName", "服务器", "quantity", 2, "unitPrice", 4300),
+                        Map.of("itemName", "交换机", "quantity", 1, "unitPrice", 800))));
+        long orderId = created.path("data").asLong();
+        assertThat(orderId).isPositive();
+
+        mockMvc.perform(get("/api/orders/" + orderId).session(fixture.applicant().session()))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.status").value("DRAFT"))
+                .andExpect(jsonPath("$.data.documentStatus").value("DRAFT"))
+                .andExpect(jsonPath("$.data.totalAmount").value(9400.00))
+                .andExpect(jsonPath("$.data.items.length()").value(2));
+
+        // 改明细：旧行必须物理删除，否则会撞 (change_id, seq_no) 唯一键
+        Map<String, Object> update = Map.of(
+                "title", "暂存采购单 v2",
+                "orderType", "PURCHASE",
+                "items", List.of(Map.of("itemName", "服务器", "quantity", 3, "unitPrice", 4300)));
+        mockMvc.perform(put("/api/orders/" + orderId + "/draft")
+                        .session(fixture.applicant().session())
+                        .header(fixture.applicant().headerName(), fixture.applicant().token())
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(objectMapper.writeValueAsString(update)))
+                .andExpect(status().isOk());
+
+        mockMvc.perform(get("/api/orders/" + orderId).session(fixture.applicant().session()))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.title").value("暂存采购单 v2"))
+                .andExpect(jsonPath("$.data.totalAmount").value(12900.00))
+                .andExpect(jsonPath("$.data.items.length()").value(1));
+
+        postJson(fixture.applicant(), "/api/orders/" + orderId + "/submit", Map.of());
+
+        mockMvc.perform(get("/api/orders/" + orderId).session(fixture.applicant().session()))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.status").value("PENDING"))
+                .andExpect(jsonPath("$.data.currentStep").value(1));
+
+        mockMvc.perform(get("/api/orders/initiated?page=1&size=10&status=PENDING&orderType=PURCHASE")
+                        .session(fixture.applicant().session()))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.total").value(1))
+                .andExpect(jsonPath("$.data.records[0].canWithdraw").value(true));
+
+        mockMvc.perform(get("/api/orders/todo?page=1&size=10").session(fixture.manager().session()))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.total").value(1))
+                .andExpect(jsonPath("$.data.records[0].canApprove").value(true));
+
+        JsonNode second = postJson(fixture.applicant(), "/api/orders/draft", Map.of(
+                "title", "待删除草稿",
+                "orderType", "EXPENSE_REIMBURSEMENT",
+                "items", List.of(Map.of("itemName", "打车", "quantity", 1, "unitPrice", 35.5))));
+        long secondId = second.path("data").asLong();
+
+        mockMvc.perform(delete("/api/orders/" + secondId)
+                        .session(fixture.applicant().session())
+                        .header(fixture.applicant().headerName(), fixture.applicant().token()))
+                .andExpect(status().isOk());
+
+        mockMvc.perform(get("/api/orders/" + secondId).session(fixture.applicant().session()))
+                .andExpect(status().isNotFound());
     }
 
     @Test

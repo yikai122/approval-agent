@@ -176,7 +176,7 @@
 {
   "code": "APPROVER",
   "name": "审批人",
-  "remark": "部门审批",
+  "description": "部门审批",
   "permissionIds": [1, 2, 5]
 }
 ```
@@ -197,7 +197,7 @@
 | DELETE | `/api/system/departments/{id}` | `system:dept:delete` |
 
 ```json
-{ "code": "TECH", "name": "技术部", "managerId": 3, "remark": "研发", "sortNo": 1 }
+{ "code": "TECH", "name": "技术部", "managerId": 3, "description": "研发", "order": 1 }
 ```
 
 约束：编码大写字母开头；部门下仍有用户时不可删除。
@@ -206,21 +206,28 @@
 
 | 方法 | 路径 | 权限 | 说明 |
 |---|---|---|---|
-| POST | `/api/orders` | `order:create` | 提交单据 |
-| GET | `/api/orders?page=&size=&status=&orderType=` | `order:view` | 我的申请，可按单据类型过滤 |
-| GET | `/api/orders/todo?page=&size=` | `order:view` | 待我审批 |
+| POST | `/api/orders/draft` | `order:create` | 新建暂存单据，返回 `id` |
+| PUT | `/api/orders/{id}/draft` | `order:create` | 更新暂存单据（仅申请人、仅 DRAFT） |
+| POST | `/api/orders/{id}/submit` | `order:create` | 提交暂存单据，进入审批流程 |
+| DELETE | `/api/orders/{id}` | `order:create` | 删除暂存或已撤回单据 |
+| POST | `/api/orders` | `order:create` | 直接创建并提交单据（兼容旧调用） |
+| GET | `/api/orders?page=&size=&status=&orderType=` | `order:view` | 我的单据（含暂存），可按类型/状态过滤 |
+| GET | `/api/orders/initiated?page=&size=&status=&orderType=` | `order:view` | 已发起（与“我的单据”同一数据集） |
+| GET | `/api/orders/todo?page=&size=` | `order:view` | 待办：当前轮到我审批 |
+| GET | `/api/orders/done?page=&size=` | `order:view` | 已办：我已处理过的单据 |
 | GET | `/api/orders/{id}` | `order:view` | 详情（申请人/审批人/管理员可见） |
 | POST | `/api/orders/{id}/approve` | `order:approve` | 通过 |
 | POST | `/api/orders/{id}/reject` | `order:approve` | 驳回，意见必填 |
 | POST | `/api/orders/{id}/withdraw` | `order:view` | 撤回，仅申请人 |
 
-提交：
+创建与暂存共用同一份请求体：
 
 ```json
 {
   "title": "采购服务器与交换机",
   "orderType": "PURCHASE",
   "reason": "机房扩容",
+  "invoiceNo": "FP20261213001",
   "items": [
     { "itemName": "服务器", "quantity": 2, "unitPrice": 4300 },
     { "itemName": "交换机", "quantity": 1, "unitPrice": 800 }
@@ -229,16 +236,18 @@
 ```
 
 - `orderType` 取值 `PURCHASE`（采购）或 `EXPENSE_REIMBURSEMENT`（费用报销）。
-- `items` 必填，金额由服务端按 `quantity × unitPrice` 汇总。
+- `items` 至少一条，金额由服务端按 `quantity × unitPrice` 汇总。
 - 单据号 `orderNo` 由服务端生成，形如 `SO202612130012144D72`。
+- 暂存可重复保存；提交后内容锁定，不再允许修改。
 
 状态机：
 
 ```text
-PENDING → APPROVED / REJECTED / WITHDRAWN
+DRAFT → PENDING → APPROVED / REJECTED / WITHDRAWN
+DRAFT / WITHDRAWN → 已删除
 ```
 
-审批链路：部门主管 → 系统管理员。若申请人本人就是某一级审批人，该级自动跳过；
+审批链路：部门主管 → 系统管理员。申请人本人是某一级审批人时，该级按规则跳过；
 链路在提交时固化到 `work_effort_node` 与 `work_effort_party_assignment`，审批过程中主管变更不影响已有单据。
 
 详情响应包含 `orderNo`、`totalAmount`、`items`（明细：`seqNo/itemName/quantity/unitPrice/amount`）、
@@ -249,19 +258,19 @@ PENDING → APPROVED / REJECTED / WITHDRAWN
 流程运行在 `work_effort` / `work_effort_node`，人工待办在 `work_effort_party_assignment`，
 操作流水追加到 `work_effort_status`。已提交单据不覆盖修改。
 
-## 流程模板
+## 流程定义
 
 | 方法 | 路径 | 权限 | 说明 |
 |---|---|---|---|
-| GET | `/api/workflows` | `workflow:list` | 模板列表（含当前发布版本与节点数） |
-| GET | `/api/workflows/{id}` | `workflow:list` | 模板详情：节点、审批人规则、流转 |
-| POST | `/api/workflows/{id}/disable` | `workflow:update` | 停用模板 |
+| GET | `/api/workflows` | `workflow:list` | 流程定义列表（含当前发布版本与节点数） |
+| GET | `/api/workflows/{id}` | `workflow:list` | 流程定义详情：节点、审批人规则、流转 |
+| POST | `/api/workflows/{id}/disable` | `workflow:update` | 停用流程定义 |
 
-内置两份模板：`PURCHASE_DEFAULT`（采购申请）、`EXPENSE_DEFAULT`（费用报销），
+内置两份流程定义：`PURCHASE_DEFAULT`（采购申请）、`EXPENSE_DEFAULT`（费用报销），
 节点为 `SUBMIT → DEPT_MANAGER → ADMIN → END`，审批人规则分别是“部门负责人”和“角色 ADMIN”。
 
-单据提交时会锁定模板版本（`work_effort.flow_version_id`）并保存定义快照；
-后续模板变更不影响已发起的单据。
+单据提交时会锁定流程版本（`work_effort.flow_version_id`）并保存定义快照；
+后续流程定义变更不影响已发起的单据。
 
 ## 错误码
 

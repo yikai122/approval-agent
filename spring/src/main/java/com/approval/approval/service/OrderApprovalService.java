@@ -55,6 +55,7 @@ public class OrderApprovalService {
     public static final String STATUS_APPROVED = "APPROVED";
     public static final String STATUS_REJECTED = "REJECTED";
     public static final String STATUS_WITHDRAWN = "WITHDRAWN";
+    public static final String STATUS_DRAFT = "DRAFT";
 
     private static final String DOC_SUBMITTED = "SUBMITTED";
     private static final String TASK_PENDING = "PENDING";
@@ -206,7 +207,7 @@ public class OrderApprovalService {
                 .eq(StringUtils.hasText(status), OrderHeader::getStatus, status)
                 .eq(StringUtils.hasText(orderType), OrderHeader::getOrderType, orderType)
                 .orderByDesc(OrderHeader::getId);
-        return page(wrapper, pageNo, pageSize);
+        return page(wrapper, pageNo, pageSize, applicantId);
     }
 
     public PageResult<OrderHeaderView> pageTodo(Long approverId, long pageNo, long pageSize) {
@@ -214,7 +215,7 @@ public class OrderApprovalService {
                 .eq(OrderHeader::getStatus, STATUS_PENDING)
                 .eq(OrderHeader::getCurrentApproverId, approverId)
                 .orderByAsc(OrderHeader::getSubmittedAt);
-        return page(wrapper, pageNo, pageSize);
+        return page(wrapper, pageNo, pageSize, approverId);
     }
 
     public OrderHeaderView get(Long id, LoginUser user) {
@@ -224,7 +225,7 @@ public class OrderApprovalService {
         assertVisible(order, nodes, user);
         OrderHeaderChange change = currentChange(order);
         List<OrderItem> items = change == null ? List.of() : itemMapper.findByChange(change.getId());
-        return toView(order, change, items, nodes, effort, user);
+        return toView(order, change, items, nodes, effort, user.getId());
     }
 
     @Transactional
@@ -295,13 +296,257 @@ public class OrderApprovalService {
                 STATUS_PENDING, STATUS_WITHDRAWN);
     }
 
-    private PageResult<OrderHeaderView> page(LambdaQueryWrapper<OrderHeader> wrapper, long pageNo, long pageSize) {
+    @Transactional
+    public Long createDraft(LoginUser applicant, OrderCreateRequest body) {
+        SysUser user = requireUser(applicant);
+        SysDepartment department = departmentOf(user);
+        OffsetDateTime now = OffsetDateTime.now();
+
+        OrderHeader order = new OrderHeader();
+        order.setOrderNo(nextOrderNo());
+        order.setOrderType(body.orderType());
+        order.setDocumentStatus("DRAFT");
+        order.setStatus(STATUS_DRAFT);
+        order.setApplicantId(user.getId());
+        order.setApplicantName(displayName(user));
+        order.setDeptId(department == null ? null : department.getId());
+        order.setDeptName(department == null ? null : department.getName());
+        order.setCurrentStep(0);
+        order.setTotalSteps(0);
+        orderMapper.insert(order);
+
+        OrderHeaderChange change = buildChange(order.getId(), department, body, now);
+        order.setCurrentChangeId(change.getId());
+        orderMapper.updateById(order);
+        return order.getId();
+    }
+
+    @Transactional
+    public void updateDraft(Long id, LoginUser applicant, OrderCreateRequest body) {
+        OrderHeader order = require(id);
+        if (!order.getApplicantId().equals(applicant.getId())) {
+            throw BusinessException.forbidden("只有申请人可以修改单据");
+        }
+        if (!STATUS_DRAFT.equals(order.getStatus())) {
+            throw new BusinessException("只有暂存单据可以修改");
+        }
+        SysDepartment department = departmentOf(requireUser(applicant));
+
+        order.setOrderType(body.orderType());
+        orderMapper.updateById(order);
+
+        OrderHeaderChange change = currentChange(order);
+        if (change == null) {
+            change = buildChange(order.getId(), department, body, OffsetDateTime.now());
+            order.setCurrentChangeId(change.getId());
+            orderMapper.updateById(order);
+            return;
+        }
+        List<ItemDraft> drafts = normalizeItems(body);
+        BigDecimal total = drafts.stream().map(ItemDraft::amount)
+                .reduce(BigDecimal.ZERO, BigDecimal::add).setScale(2, RoundingMode.HALF_UP);
+        change.setTitle(body.title());
+        change.setReason(body.reason());
+        change.setInvoiceNo(body.invoiceNo());
+        change.setTotalAmount(total);
+        changeMapper.updateById(change);
+
+        itemMapper.deleteByChangeId(change.getId());
+        insertItems(change.getId(), body.orderType(), drafts);
+    }
+
+    @Transactional
+    public void submit(Long id, LoginUser applicant) {
+        OrderHeader order = require(id);
+        if (!order.getApplicantId().equals(applicant.getId())) {
+            throw BusinessException.forbidden("只有申请人可以提交单据");
+        }
+        if (!STATUS_DRAFT.equals(order.getStatus())) {
+            throw new BusinessException("只有暂存单据可以提交");
+        }
+        SysUser user = requireUser(applicant);
+        OrderHeaderChange change = currentChange(order);
+        if (change == null) {
+            throw new BusinessException("单据缺少内容");
+        }
+        ResolvedFlow flow = workflowService.resolve(order.getOrderType(), user);
+        List<WorkflowDefinitionService.ResolvedNode> chain = flow.nodes();
+        OffsetDateTime now = OffsetDateTime.now();
+
+        WorkEffort effort = new WorkEffort();
+        effort.setOrderId(order.getId());
+        effort.setFlowVersionId(flow.versionId());
+        effort.setFlowCode(flow.flowCode());
+        effort.setFlowVersionNo(flow.versionNo());
+        effort.setFlowDefinitionSnapshot(flow.definitionSnapshot());
+        effort.setCurrentState(STATUS_PENDING);
+        effort.setCurrentChangeId(change.getId());
+        effort.setStateVersion(0);
+        effort.setRoundNo(1);
+        effort.setStartedAt(now);
+        effortMapper.insert(effort);
+
+        WorkEffortNode firstNode = null;
+        int stepNo = 1;
+        for (WorkflowDefinitionService.ResolvedNode nodeDef : chain) {
+            WorkEffortNode node = new WorkEffortNode();
+            node.setInstanceId(effort.getId());
+            node.setNodeCode(nodeDef.nodeCode());
+            node.setNodeType("MANUAL_APPROVAL");
+            node.setNodeName(nodeDef.nodeName());
+            node.setNodeOrder(stepNo);
+            node.setChangeId(change.getId());
+            node.setRoundNo(1);
+            node.setCompletionMode("ANY");
+            node.setState(stepNo == 1 ? NODE_RUNNING : NODE_WAITING);
+            if (stepNo == 1) {
+                node.setStartedAt(now);
+                firstNode = node;
+            }
+            nodeMapper.insert(node);
+
+            WorkEffortPartyAssignment assignment = new WorkEffortPartyAssignment();
+            assignment.setInstanceId(effort.getId());
+            assignment.setNodeInstanceId(node.getId());
+            assignment.setChangeId(change.getId());
+            assignment.setCreationReason("BASELINE_FALLBACK");
+            assignment.setHandoffSummary("提交单据");
+            assignment.setRoundNo(1);
+            assignment.setAssigneeUserId(nodeDef.approver().getId());
+            assignment.setAssigneeName(displayName(nodeDef.approver()));
+            assignment.setAssigneeSnapshot("{}");
+            assignment.setStatus(TASK_PENDING);
+            assignment.setActionVersion(0);
+            assignmentMapper.insert(assignment);
+            stepNo++;
+        }
+
+        effort.setCurrentNodeInstanceId(firstNode == null ? null : firstNode.getId());
+        effort.setCurrentNodeCode(firstNode == null ? null : firstNode.getNodeCode());
+        effortMapper.updateById(effort);
+
+        order.setStatus(STATUS_PENDING);
+        order.setDocumentStatus(DOC_SUBMITTED);
+        order.setCurrentStep(1);
+        order.setTotalSteps(chain.size());
+        order.setCurrentApproverId(chain.get(0).approver().getId());
+        order.setSubmittedAt(now);
+        orderMapper.updateById(order);
+
+        recordAction(effort, firstNode, null, "USER", user.getId(), "SUBMIT", null, STATUS_DRAFT, STATUS_PENDING);
+    }
+
+    @Transactional
+    public void deleteDraft(Long id, LoginUser applicant) {
+        OrderHeader order = require(id);
+        if (!order.getApplicantId().equals(applicant.getId())) {
+            throw BusinessException.forbidden("只有申请人可以删除单据");
+        }
+        if (!STATUS_DRAFT.equals(order.getStatus()) && !STATUS_WITHDRAWN.equals(order.getStatus())) {
+            throw new BusinessException("只有暂存或已撤回的单据可以删除");
+        }
+
+        // 已撤回单据带运行态数据，先按实例清理节点、任务、流水
+        WorkEffort effort = effortMapper.findByOrderId(id);
+        if (effort != null) {
+            statusMapper.delete(Wrappers.lambdaQuery(WorkEffortStatus.class)
+                    .eq(WorkEffortStatus::getInstanceId, effort.getId()));
+            assignmentMapper.delete(Wrappers.lambdaQuery(WorkEffortPartyAssignment.class)
+                    .eq(WorkEffortPartyAssignment::getInstanceId, effort.getId()));
+            nodeMapper.delete(Wrappers.lambdaQuery(WorkEffortNode.class)
+                    .eq(WorkEffortNode::getInstanceId, effort.getId()));
+            effortMapper.deleteById(effort.getId());
+        }
+
+        List<OrderHeaderChange> changes = changeMapper.selectList(Wrappers.lambdaQuery(OrderHeaderChange.class)
+                .eq(OrderHeaderChange::getOrderId, id));
+        for (OrderHeaderChange change : changes) {
+            itemMapper.deleteByChangeId(change.getId());
+        }
+        changeMapper.delete(Wrappers.lambdaQuery(OrderHeaderChange.class)
+                .eq(OrderHeaderChange::getOrderId, id));
+        orderMapper.deleteById(id);
+    }
+
+    public PageResult<OrderHeaderView> pageDone(Long assigneeId, long pageNo, long pageSize) {
+        List<Long> instanceIds = assignmentMapper.findByAssigneeDone(assigneeId).stream()
+                .map(WorkEffortPartyAssignment::getInstanceId)
+                .distinct()
+                .toList();
+        if (instanceIds.isEmpty()) {
+            return new PageResult<>(List.of(), 0, pageNo, pageSize);
+        }
+        List<Long> orderIds = effortMapper.selectBatchIds(instanceIds).stream()
+                .map(WorkEffort::getOrderId)
+                .distinct()
+                .toList();
+        if (orderIds.isEmpty()) {
+            return new PageResult<>(List.of(), 0, pageNo, pageSize);
+        }
+        LambdaQueryWrapper<OrderHeader> wrapper = Wrappers.lambdaQuery(OrderHeader.class)
+                .in(OrderHeader::getId, orderIds)
+                .orderByDesc(OrderHeader::getId);
+        return page(wrapper, pageNo, pageSize, assigneeId);
+    }
+
+    private SysUser requireUser(LoginUser applicant) {
+        SysUser user = userMapper.selectById(applicant.getId());
+        if (user == null) {
+            throw BusinessException.notFound("申请人不存在");
+        }
+        return user;
+    }
+
+    private SysDepartment departmentOf(SysUser user) {
+        return user.getDeptId() == null ? null : departmentMapper.selectById(user.getDeptId());
+    }
+
+    private OrderHeaderChange buildChange(Long orderId, SysDepartment department,
+                                          OrderCreateRequest body, OffsetDateTime now) {
+        List<ItemDraft> drafts = normalizeItems(body);
+        BigDecimal total = drafts.stream().map(ItemDraft::amount)
+                .reduce(BigDecimal.ZERO, BigDecimal::add).setScale(2, RoundingMode.HALF_UP);
+
+        OrderHeaderChange change = new OrderHeaderChange();
+        change.setOrderId(orderId);
+        change.setChangeNo(1);
+        change.setDeptId(department == null ? null : department.getId());
+        change.setTitle(body.title());
+        change.setInvoiceNo(body.invoiceNo());
+        change.setCurrency("CNY");
+        change.setTotalAmount(total);
+        change.setReason(body.reason());
+        change.setIsSynthetic(true);
+        change.setSubmittedAt(now);
+        changeMapper.insert(change);
+        insertItems(change.getId(), body.orderType(), drafts);
+        return change;
+    }
+
+    private void insertItems(Long changeId, String orderType, List<ItemDraft> drafts) {
+        int seqNo = 1;
+        for (ItemDraft draft : drafts) {
+            OrderItem item = new OrderItem();
+            item.setChangeId(changeId);
+            item.setSeqNo(seqNo++);
+            item.setItemType("PURCHASE".equals(orderType) ? "PURCHASE_ITEM" : "EXPENSE_ITEM");
+            item.setItemName(draft.itemName());
+            item.setDescription(draft.description());
+            item.setQuantity(draft.quantity());
+            item.setUnitPrice(draft.unitPrice());
+            item.setAmount(draft.amount());
+            itemMapper.insert(item);
+        }
+    }
+
+    private PageResult<OrderHeaderView> page(LambdaQueryWrapper<OrderHeader> wrapper, long pageNo,
+                                             long pageSize, Long viewerId) {
         IPage<OrderHeader> result = orderMapper.selectPage(new Page<>(pageNo, pageSize), wrapper);
         List<Long> orderIds = result.getRecords().stream().map(OrderHeader::getId).toList();
         Map<Long, OrderHeaderChange> changes = loadChanges(orderIds);
 
         List<OrderHeaderView> records = result.getRecords().stream()
-                .map(order -> toView(order, changes.get(order.getId()), List.of(), List.of(), null, null))
+                .map(order -> toView(order, changes.get(order.getId()), List.of(), List.of(), null, viewerId))
                 .toList();
         return new PageResult<>(records, result.getTotal(), result.getCurrent(), result.getSize());
     }
@@ -495,7 +740,7 @@ public class OrderApprovalService {
 
     private OrderHeaderView toView(OrderHeader order, OrderHeaderChange change,
                                    List<OrderItem> items, List<WorkEffortNode> nodes,
-                                   WorkEffort effort, LoginUser user) {
+                                   WorkEffort effort, Long viewerId) {
         Map<Long, WorkEffortPartyAssignment> assignmentByNode = new HashMap<>();
         Map<Long, String> opinionByNode = new HashMap<>();
         if (effort != null) {
@@ -534,12 +779,12 @@ public class OrderApprovalService {
                 .findFirst()
                 .orElse(null);
 
-        boolean canApprove = user != null
+        boolean canApprove = viewerId != null
                 && STATUS_PENDING.equals(order.getStatus())
-                && user.getId().equals(order.getCurrentApproverId());
-        boolean canWithdraw = user != null
+                && viewerId.equals(order.getCurrentApproverId());
+        boolean canWithdraw = viewerId != null
                 && STATUS_PENDING.equals(order.getStatus())
-                && user.getId().equals(order.getApplicantId());
+                && viewerId.equals(order.getApplicantId());
 
         return new OrderHeaderView(
                 order.getId(),

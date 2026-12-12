@@ -2,7 +2,7 @@
 import { computed } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { ElMessageBox } from 'element-plus'
-import { Lock, OfficeBuilding, Share, SwitchButton, Tickets } from '@element-plus/icons-vue'
+import { Lock, OfficeBuilding, Share, ShoppingCart, SwitchButton, Tickets } from '@element-plus/icons-vue'
 import { useAuthStore } from '@/stores/auth'
 
 const auth = useAuthStore()
@@ -12,12 +12,21 @@ const router = useRouter()
 const menus = computed(() => {
   const groups = [
     {
+      title: '供应链',
+      icon: ShoppingCart,
+      children: [
+        { path: '/orders/purchase', title: '采购申请单', permission: 'order:view' },
+        { path: '/orders/expense', title: '费用报销单', permission: 'order:view' },
+      ],
+    },
+    {
       title: '审批中心',
       icon: Tickets,
       children: [
-        { path: '/orders/purchase', title: '采购申请', permission: 'order:view' },
-        { path: '/orders/expense', title: '费用报销', permission: 'order:view' },
-        { path: '/orders/todo', title: '待我审批', permission: 'order:view' },
+        { path: '/approvals/todo', title: '待办', permission: 'order:view' },
+        { path: '/approvals/done', title: '已办', permission: 'order:view' },
+        { path: '/approvals/cc', title: '抄送', permission: 'order:view' },
+        { path: '/approvals/initiated', title: '已发起', permission: 'order:view' },
       ],
     },
     {
@@ -78,7 +87,7 @@ async function handleCommand(command: string) {
       </div>
       <el-menu
         :default-active="route.path"
-        :default-openeds="['审批中心', '工作流', '系统管理']"
+        :default-openeds="['供应链', '审批中心', '工作流', '系统管理']"
         router
         class="menu"
         background-color="transparent"

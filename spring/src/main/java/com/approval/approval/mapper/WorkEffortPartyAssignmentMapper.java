@@ -21,6 +21,14 @@ public interface WorkEffortPartyAssignmentMapper extends BaseMapper<WorkEffortPa
 
     @Select("""
             select * from work_effort_party_assignment
+             where assignee_user_id = #{assigneeId}
+               and status in ('DONE', 'CLOSED')
+               and is_deleted = false
+            """)
+    List<WorkEffortPartyAssignment> findByAssigneeDone(@Param("assigneeId") Long assigneeId);
+
+    @Select("""
+            select * from work_effort_party_assignment
              where instance_id = #{instanceId}
                and is_deleted = false
              order by id
