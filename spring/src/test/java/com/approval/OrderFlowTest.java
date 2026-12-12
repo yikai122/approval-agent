@@ -2,6 +2,7 @@ package com.approval;
 
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
+import org.assertj.core.api.SoftAssertions;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -286,6 +287,135 @@ class OrderFlowTest {
                 .andExpect(jsonPath("$.data.items[0].itemName").value("服务器"))
                 .andExpect(jsonPath("$.data.items[0].amount").value(8600.00))
                 .andExpect(jsonPath("$.data.orderNo").isNotEmpty());
+    }
+
+    // ------------------------------------------------------------ 审批超时终止
+
+    /**
+     * workflow-runtime.md §2.1 + order.md §3：deadline_at 到期后实例写 TERMINATED / APPROVAL_TIMEOUT，
+     * 单据审批结论保持原值；同时必须清空 order_header.current_approver_id，
+     * 否则审批人"待办"（status=PENDING 且 current_approver_id=我）里仍能看到该单。
+     */
+    @Test
+    void expiredOrderApproveClearsApproverAndLeavesTodo() throws Exception {
+        Fixture fixture = createFixture();
+        long requestId = createRequest(fixture);
+        expireDeadline(requestId);
+
+        // 超时前，主管待办里确实有这条单
+        mockMvc.perform(get("/api/orders/todo").session(fixture.manager().session()))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.total").value(1));
+
+        // 超时后点通过：业务错误（4xx），不锁文案
+        mockMvc.perform(post("/api/orders/" + requestId + "/approve")
+                        .session(fixture.manager().session())
+                        .header(fixture.manager().headerName(), fixture.manager().token())
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"comment\":\"同意\"}"))
+                .andExpect(status().is4xxClientError());
+
+        MvcResult todoResult = mockMvc.perform(
+                        get("/api/orders/todo").session(fixture.manager().session()))
+                .andExpect(status().isOk())
+                .andReturn();
+
+        SoftAssertions softly = new SoftAssertions();
+        softly.assertThat(approverIdOf(requestId))
+                .as("超时终止后必须清空 order_header.current_approver_id")
+                .isNull();
+        softly.assertThat(statusOf(requestId))
+                .as("单据审批结论保持原值（order.md §3：TERMINATED 不清结论）")
+                .isEqualTo("PENDING");
+        softly.assertThat(jdbcTemplate.queryForObject(
+                        "select current_state from work_effort where order_id = ?",
+                        String.class, requestId))
+                .as("实例应到达 TERMINATED")
+                .isEqualTo("TERMINATED");
+        softly.assertThat(objectMapper.readTree(
+                        todoResult.getResponse().getContentAsString(StandardCharsets.UTF_8))
+                        .path("data").path("total").asInt())
+                .as("超时后该单不得再出现在审批人待办里")
+                .isZero();
+        softly.assertAll();
+    }
+
+    /**
+     * reject 触发超时同样要走终止收尾：清空当前审批人、单据结论保持 PENDING、实例 TERMINATED。
+     */
+    @Test
+    void expiredOrderRejectClearsApproverAndLeavesTodo() throws Exception {
+        Fixture fixture = createFixture();
+        long requestId = createRequest(fixture);
+        expireDeadline(requestId);
+
+        mockMvc.perform(post("/api/orders/" + requestId + "/reject")
+                        .session(fixture.manager().session())
+                        .header(fixture.manager().headerName(), fixture.manager().token())
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"comment\":\"金额超标\"}"))
+                .andExpect(status().is4xxClientError());
+
+        MvcResult todoResult = mockMvc.perform(
+                        get("/api/orders/todo").session(fixture.manager().session()))
+                .andExpect(status().isOk())
+                .andReturn();
+
+        SoftAssertions softly = new SoftAssertions();
+        softly.assertThat(approverIdOf(requestId))
+                .as("超时终止后必须清空 order_header.current_approver_id")
+                .isNull();
+        softly.assertThat(statusOf(requestId)).isEqualTo("PENDING");
+        softly.assertThat(jdbcTemplate.queryForObject(
+                        "select current_state from work_effort where order_id = ?",
+                        String.class, requestId))
+                .isEqualTo("TERMINATED");
+        softly.assertThat(objectMapper.readTree(
+                        todoResult.getResponse().getContentAsString(StandardCharsets.UTF_8))
+                        .path("data").path("total").asInt())
+                .as("超时后该单不得再出现在审批人待办里")
+                .isZero();
+        softly.assertAll();
+    }
+
+    /**
+     * 回归：未超时的单子通过后，当前审批人必须指向下一节点审批人（不能被本次收尾逻辑清空）。
+     */
+    @Test
+    void approveBeforeDeadlineMovesCurrentApproverForward() throws Exception {
+        Fixture fixture = createFixture();
+        long requestId = createRequest(fixture);
+        jdbcTemplate.update("update work_effort set deadline_at = ? where order_id = ?",
+                java.time.OffsetDateTime.now().plusHours(2), requestId);
+
+        postJson(fixture.manager(), "/api/orders/" + requestId + "/approve", Map.of("comment", "同意"));
+
+        Long adminId = jdbcTemplate.queryForObject(
+                "select id from sys_user where username = 'admin'", Long.class);
+        assertThat(approverIdOf(requestId))
+                .as("通过后当前审批人应指向下一节点（管理员）")
+                .isEqualTo(adminId);
+        assertThat(statusOf(requestId)).isEqualTo("PENDING");
+        mockMvc.perform(get("/api/orders/todo").session(admin.session()))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.total").value(1));
+    }
+
+    private void expireDeadline(long orderId) {
+        jdbcTemplate.update("update work_effort set deadline_at = ? where order_id = ?",
+                java.time.OffsetDateTime.now().minusHours(1), orderId);
+    }
+
+    private Long approverIdOf(long orderId) {
+        List<Long> values = jdbcTemplate.queryForList(
+                "select current_approver_id from order_header where id = ?", Long.class, orderId);
+        assertThat(values).hasSize(1);
+        return values.get(0);
+    }
+
+    private String statusOf(long orderId) {
+        return jdbcTemplate.queryForObject(
+                "select status from order_header where id = ?", String.class, orderId);
     }
 
     private long createRequest(Fixture fixture) throws Exception {
