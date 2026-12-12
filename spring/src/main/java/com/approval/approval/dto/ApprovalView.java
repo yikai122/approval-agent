@@ -6,11 +6,13 @@ import java.util.List;
 
 public record ApprovalView(
         Long id,
+        String requestNo,
         String title,
-        String category,
+        String requestType,
         String content,
         BigDecimal amount,
         String status,
+        String documentStatus,
         Long applicantId,
         String applicantName,
         Long departmentId,
@@ -23,6 +25,7 @@ public record ApprovalView(
         OffsetDateTime finishedAt,
         boolean canApprove,
         boolean canWithdraw,
+        List<ApprovalLineView> lines,
         List<ApprovalStepView> steps
 ) {
 }

@@ -7,7 +7,6 @@ import com.baomidou.mybatisplus.annotation.TableName;
 import lombok.Data;
 import lombok.EqualsAndHashCode;
 
-import java.math.BigDecimal;
 import java.time.OffsetDateTime;
 
 @Data
@@ -17,15 +16,15 @@ public class ApprovalRequest extends BaseEntity {
 
     @TableId(type = IdType.AUTO)
     private Long id;
-    private String title;
-    private String category;
-    private String content;
-    private BigDecimal amount;
-    private String status;
-    private Long applicantId;
+    private String requestNo;
+    private String requestType;
+    private String documentStatus;
+    private Long currentRevisionId;
+    private Long applicantUserId;
     private String applicantName;
     private Long departmentId;
     private String departmentName;
+    private String status;
     private Integer currentStep;
     private Integer totalSteps;
     private Long currentApproverId;

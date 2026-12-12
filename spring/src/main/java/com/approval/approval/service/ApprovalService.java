@@ -1,11 +1,17 @@
 package com.approval.approval.service;
 
 import com.approval.approval.dto.ApprovalCreateRequest;
+import com.approval.approval.dto.ApprovalLineRequest;
+import com.approval.approval.dto.ApprovalLineView;
 import com.approval.approval.dto.ApprovalStepView;
 import com.approval.approval.dto.ApprovalView;
 import com.approval.approval.entity.ApprovalRequest;
+import com.approval.approval.entity.ApprovalRequestLine;
+import com.approval.approval.entity.ApprovalRequestRevision;
 import com.approval.approval.entity.ApprovalStep;
+import com.approval.approval.mapper.ApprovalRequestLineMapper;
 import com.approval.approval.mapper.ApprovalRequestMapper;
+import com.approval.approval.mapper.ApprovalRequestRevisionMapper;
 import com.approval.approval.mapper.ApprovalStepMapper;
 import com.approval.common.BusinessException;
 import com.approval.common.PageResult;
@@ -23,9 +29,15 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.util.StringUtils;
 
+import java.math.BigDecimal;
+import java.math.RoundingMode;
 import java.time.OffsetDateTime;
+import java.time.format.DateTimeFormatter;
 import java.util.ArrayList;
+import java.util.HashMap;
 import java.util.List;
+import java.util.Map;
+import java.util.UUID;
 
 @Service
 @RequiredArgsConstructor
@@ -36,12 +48,17 @@ public class ApprovalService {
     public static final String STATUS_REJECTED = "REJECTED";
     public static final String STATUS_WITHDRAWN = "WITHDRAWN";
 
+    private static final String DOC_SUBMITTED = "SUBMITTED";
     private static final String STEP_PENDING = "PENDING";
     private static final String STEP_APPROVED = "APPROVED";
     private static final String STEP_REJECTED = "REJECTED";
     private static final String STEP_SKIPPED = "SKIPPED";
 
+    private static final DateTimeFormatter NO_FORMAT = DateTimeFormatter.ofPattern("yyyyMMddHHmmss");
+
     private final ApprovalRequestMapper requestMapper;
+    private final ApprovalRequestRevisionMapper revisionMapper;
+    private final ApprovalRequestLineMapper lineMapper;
     private final ApprovalStepMapper stepMapper;
     private final SysUserMapper userMapper;
     private final SysDepartmentMapper departmentMapper;
@@ -60,21 +77,59 @@ public class ApprovalService {
             throw new BusinessException("没有可用的审批人，请先配置部门主管或管理员");
         }
 
+        String requestType = toRequestType(body.category());
+        OffsetDateTime now = OffsetDateTime.now();
+
         ApprovalRequest request = new ApprovalRequest();
-        request.setTitle(body.title());
-        request.setCategory(StringUtils.hasText(body.category()) ? body.category() : "GENERAL");
-        request.setContent(body.content());
-        request.setAmount(body.amount());
+        request.setRequestNo(nextRequestNo());
+        request.setRequestType(requestType);
+        request.setDocumentStatus(DOC_SUBMITTED);
         request.setStatus(STATUS_PENDING);
-        request.setApplicantId(user.getId());
+        request.setApplicantUserId(user.getId());
         request.setApplicantName(displayName(user));
         request.setDepartmentId(department == null ? null : department.getId());
         request.setDepartmentName(department == null ? null : department.getName());
         request.setCurrentStep(1);
         request.setTotalSteps(chain.size());
         request.setCurrentApproverId(chain.get(0).id());
-        request.setSubmittedAt(OffsetDateTime.now());
+        request.setSubmittedAt(now);
         requestMapper.insert(request);
+
+        List<LineDraft> drafts = normalizeLines(body);
+        BigDecimal total = drafts.stream()
+                .map(LineDraft::amount)
+                .reduce(BigDecimal.ZERO, BigDecimal::add)
+                .setScale(2, RoundingMode.HALF_UP);
+
+        ApprovalRequestRevision revision = new ApprovalRequestRevision();
+        revision.setRequestId(request.getId());
+        revision.setRevisionNo(1);
+        revision.setApplicantDeptId(department == null ? null : department.getId());
+        revision.setTitle(body.title());
+        revision.setInvoiceNo(body.invoiceNo());
+        revision.setCurrency("CNY");
+        revision.setTotalAmount(total);
+        revision.setReason(body.content());
+        revision.setIsSynthetic(true);
+        revision.setSubmittedAt(now);
+        revisionMapper.insert(revision);
+
+        int lineNo = 1;
+        for (LineDraft draft : drafts) {
+            ApprovalRequestLine line = new ApprovalRequestLine();
+            line.setRequestRevisionId(revision.getId());
+            line.setLineNo(lineNo++);
+            line.setLineType("PURCHASE".equals(requestType) ? "PURCHASE_ITEM" : "EXPENSE_ITEM");
+            line.setItemName(draft.itemName());
+            line.setDescription(draft.description());
+            line.setQuantity(draft.quantity());
+            line.setUnitPrice(draft.unitPrice());
+            line.setAmount(draft.amount());
+            lineMapper.insert(line);
+        }
+
+        request.setCurrentRevisionId(revision.getId());
+        requestMapper.updateById(request);
 
         int stepNo = 1;
         for (Approver approver : chain) {
@@ -92,10 +147,10 @@ public class ApprovalService {
 
     public PageResult<ApprovalView> pageMine(Long applicantId, long pageNo, long pageSize, String status) {
         LambdaQueryWrapper<ApprovalRequest> wrapper = Wrappers.lambdaQuery(ApprovalRequest.class)
-                .eq(ApprovalRequest::getApplicantId, applicantId)
+                .eq(ApprovalRequest::getApplicantUserId, applicantId)
                 .eq(StringUtils.hasText(status), ApprovalRequest::getStatus, status)
                 .orderByDesc(ApprovalRequest::getId);
-        return page(wrapper, pageNo, pageSize, applicantId, false);
+        return page(wrapper, pageNo, pageSize, applicantId);
     }
 
     public PageResult<ApprovalView> pageTodo(Long approverId, long pageNo, long pageSize) {
@@ -103,14 +158,17 @@ public class ApprovalService {
                 .eq(ApprovalRequest::getStatus, STATUS_PENDING)
                 .eq(ApprovalRequest::getCurrentApproverId, approverId)
                 .orderByAsc(ApprovalRequest::getSubmittedAt);
-        return page(wrapper, pageNo, pageSize, approverId, true);
+        return page(wrapper, pageNo, pageSize, approverId);
     }
 
     public ApprovalView get(Long id, LoginUser user) {
         ApprovalRequest request = require(id);
         List<ApprovalStep> steps = stepMapper.findByRequest(id);
         assertVisible(request, steps, user);
-        return toView(request, steps, user);
+        ApprovalRequestRevision revision = currentRevision(request);
+        List<ApprovalRequestLine> lines = revision == null
+                ? List.of() : lineMapper.findByRevision(revision.getId());
+        return toView(request, revision, lines, steps, user);
     }
 
     @Transactional
@@ -156,7 +214,7 @@ public class ApprovalService {
     @Transactional
     public void withdraw(Long id, LoginUser user) {
         ApprovalRequest request = requirePending(id);
-        if (!request.getApplicantId().equals(user.getId())) {
+        if (!request.getApplicantUserId().equals(user.getId())) {
             throw BusinessException.forbidden("只有申请人可以撤回");
         }
         skipRemaining(id);
@@ -167,12 +225,62 @@ public class ApprovalService {
     }
 
     private PageResult<ApprovalView> page(LambdaQueryWrapper<ApprovalRequest> wrapper, long pageNo,
-                                          long pageSize, Long userId, boolean todo) {
+                                          long pageSize, Long userId) {
         IPage<ApprovalRequest> result = requestMapper.selectPage(new Page<>(pageNo, pageSize), wrapper);
+        List<Long> requestIds = result.getRecords().stream().map(ApprovalRequest::getId).toList();
+        Map<Long, ApprovalRequestRevision> revisions = loadRevisions(requestIds);
+
         List<ApprovalView> records = result.getRecords().stream()
-                .map(request -> toView(request, List.of(), null))
+                .map(request -> toView(request, revisions.get(request.getId()), List.of(), List.of(), null))
                 .toList();
         return new PageResult<>(records, result.getTotal(), result.getCurrent(), result.getSize());
+    }
+
+    private Map<Long, ApprovalRequestRevision> loadRevisions(List<Long> requestIds) {
+        if (requestIds.isEmpty()) {
+            return Map.of();
+        }
+        Map<Long, ApprovalRequestRevision> result = new HashMap<>();
+        revisionMapper.selectList(Wrappers.lambdaQuery(ApprovalRequestRevision.class)
+                        .in(ApprovalRequestRevision::getRequestId, requestIds)
+                        .orderByDesc(ApprovalRequestRevision::getRevisionNo))
+                .forEach(revision -> result.putIfAbsent(revision.getRequestId(), revision));
+        return result;
+    }
+
+    private List<LineDraft> normalizeLines(ApprovalCreateRequest body) {
+        if (body.lines() != null && !body.lines().isEmpty()) {
+            List<LineDraft> drafts = new ArrayList<>();
+            for (ApprovalLineRequest line : body.lines()) {
+                BigDecimal quantity = line.quantity();
+                BigDecimal unitPrice = line.unitPrice();
+                BigDecimal amount = quantity.multiply(unitPrice).setScale(2, RoundingMode.HALF_UP);
+                drafts.add(new LineDraft(line.itemName(), line.description(), quantity, unitPrice, amount));
+            }
+            return drafts;
+        }
+        BigDecimal amount = body.amount() == null ? BigDecimal.ZERO : body.amount();
+        return List.of(new LineDraft(body.title(), null, BigDecimal.ONE, amount,
+                amount.setScale(2, RoundingMode.HALF_UP)));
+    }
+
+    private String nextRequestNo() {
+        String suffix = UUID.randomUUID().toString().substring(0, 4).toUpperCase();
+        return "AP" + OffsetDateTime.now().format(NO_FORMAT) + suffix;
+    }
+
+    private String toRequestType(String category) {
+        return "EXPENSE".equalsIgnoreCase(category) ? "EXPENSE_REIMBURSEMENT" : "PURCHASE";
+    }
+
+    private ApprovalRequestRevision currentRevision(ApprovalRequest request) {
+        if (request.getCurrentRevisionId() != null) {
+            ApprovalRequestRevision revision = revisionMapper.selectById(request.getCurrentRevisionId());
+            if (revision != null) {
+                return revision;
+            }
+        }
+        return revisionMapper.findLatest(request.getId());
     }
 
     private List<Approver> resolveChain(SysUser applicant, SysDepartment department) {
@@ -233,7 +341,7 @@ public class ApprovalService {
     }
 
     private void assertVisible(ApprovalRequest request, List<ApprovalStep> steps, LoginUser user) {
-        boolean applicant = request.getApplicantId().equals(user.getId());
+        boolean applicant = request.getApplicantUserId().equals(user.getId());
         boolean approver = steps.stream().anyMatch(step -> step.getApproverId().equals(user.getId()));
         boolean admin = user.getRoles().contains("ADMIN");
         if (!applicant && !approver && !admin) {
@@ -241,11 +349,17 @@ public class ApprovalService {
         }
     }
 
-    private ApprovalView toView(ApprovalRequest request, List<ApprovalStep> steps, LoginUser user) {
+    private ApprovalView toView(ApprovalRequest request, ApprovalRequestRevision revision,
+                                List<ApprovalRequestLine> lines, List<ApprovalStep> steps, LoginUser user) {
         List<ApprovalStepView> stepViews = steps.stream()
                 .map(step -> new ApprovalStepView(step.getStepNo(), step.getStepName(),
                         step.getApproverId(), step.getApproverName(), step.getStatus(),
                         step.getComment(), step.getDecidedAt()))
+                .toList();
+
+        List<ApprovalLineView> lineViews = lines.stream()
+                .map(line -> new ApprovalLineView(line.getLineNo(), line.getItemName(),
+                        line.getDescription(), line.getQuantity(), line.getUnitPrice(), line.getAmount()))
                 .toList();
 
         String currentApproverName = steps.stream()
@@ -259,16 +373,18 @@ public class ApprovalService {
                 && user.getId().equals(request.getCurrentApproverId());
         boolean canWithdraw = user != null
                 && STATUS_PENDING.equals(request.getStatus())
-                && user.getId().equals(request.getApplicantId());
+                && user.getId().equals(request.getApplicantUserId());
 
         return new ApprovalView(
                 request.getId(),
-                request.getTitle(),
-                request.getCategory(),
-                request.getContent(),
-                request.getAmount(),
+                request.getRequestNo(),
+                revision == null ? null : revision.getTitle(),
+                request.getRequestType(),
+                revision == null ? null : revision.getReason(),
+                revision == null ? null : revision.getTotalAmount(),
                 request.getStatus(),
-                request.getApplicantId(),
+                request.getDocumentStatus(),
+                request.getApplicantUserId(),
                 request.getApplicantName(),
                 request.getDepartmentId(),
                 request.getDepartmentName(),
@@ -280,6 +396,7 @@ public class ApprovalService {
                 request.getFinishedAt(),
                 canApprove,
                 canWithdraw,
+                lineViews,
                 stepViews);
     }
 
@@ -288,5 +405,9 @@ public class ApprovalService {
     }
 
     private record Approver(Long id, String name, String stepName) {
+    }
+
+    private record LineDraft(String itemName, String description, BigDecimal quantity,
+                             BigDecimal unitPrice, BigDecimal amount) {
     }
 }

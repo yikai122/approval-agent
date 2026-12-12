@@ -217,8 +217,19 @@
 提交：
 
 ```json
-{ "title": "购买开发服务器", "category": "PURCHASE", "content": "说明", "amount": 8600 }
+{
+  "title": "采购服务器与交换机",
+  "category": "PURCHASE",
+  "content": "机房扩容",
+  "lines": [
+    { "itemName": "服务器", "quantity": 2, "unitPrice": 4300 },
+    { "itemName": "交换机", "quantity": 1, "unitPrice": 800 }
+  ]
+}
 ```
+
+- `lines` 可选；传了则金额按 `quantity × unitPrice` 汇总，不传则用 `amount` 生成一条隐式明细。
+- 单据号 `requestNo` 由服务端生成，形如 `AP20261212231942D6A6`。
 
 状态机：
 
@@ -229,7 +240,11 @@ PENDING → APPROVED / REJECTED / WITHDRAWN
 审批链路：部门主管 → 系统管理员。若申请人本人就是某一级审批人，该级自动跳过；
 链路在提交时固化到 `approval_step`，审批过程中主管变更不影响已有单据。
 
-详情响应包含 `steps`（每步的审批人、状态、意见、时间）与 `canApprove` / `canWithdraw`。
+详情响应包含 `requestNo`、`lines`（明细行：项目、数量、单价、小计）、`steps`
+（每步的审批人、状态、意见、时间）与 `canApprove` / `canWithdraw`。
+
+单据结构：`approval_request` 存身份与状态，内容在 `approval_request_revision`，
+行项目在 `approval_request_line`；已提交单据不覆盖修改。
 
 ## 错误码
 

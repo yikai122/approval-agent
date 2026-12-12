@@ -117,13 +117,24 @@ export interface ApprovalStepView {
   decidedAt?: string
 }
 
+export interface ApprovalLineView {
+  lineNo: number
+  itemName: string
+  description?: string
+  quantity: number
+  unitPrice: number
+  amount: number
+}
+
 export interface ApprovalView {
   id: number
+  requestNo: string
   title: string
-  category: string
+  requestType: string
   content?: string
   amount?: number
   status: string
+  documentStatus: string
   applicantId: number
   applicantName: string
   departmentId?: number
@@ -136,7 +147,15 @@ export interface ApprovalView {
   finishedAt?: string
   canApprove: boolean
   canWithdraw: boolean
+  lines: ApprovalLineView[]
   steps: ApprovalStepView[]
+}
+
+export interface ApprovalLinePayload {
+  itemName: string
+  description?: string
+  quantity: number
+  unitPrice: number
 }
 
 export interface ApprovalCreatePayload {
@@ -144,6 +163,8 @@ export interface ApprovalCreatePayload {
   category?: string
   content?: string
   amount?: number
+  invoiceNo?: string
+  lines?: ApprovalLinePayload[]
 }
 
 export interface UserPayload {

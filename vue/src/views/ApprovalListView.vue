@@ -10,7 +10,7 @@ import {
   withdrawApproval,
 } from '@/api/approvals'
 import { useAuthStore } from '@/stores/auth'
-import type { ApprovalCreatePayload, ApprovalView } from '@/types'
+import type { ApprovalCreatePayload, ApprovalLinePayload, ApprovalView } from '@/types'
 
 const props = withDefaults(defineProps<{ mode?: 'mine' | 'todo' }>(), { mode: 'mine' })
 
@@ -31,11 +31,34 @@ const form = reactive<ApprovalCreatePayload>({
   title: '',
   category: 'GENERAL',
   content: '',
-  amount: undefined,
+  lines: [],
 })
 
 const rules: FormRules = {
   title: [{ required: true, message: '请输入标题', trigger: 'blur' }],
+}
+
+const totalAmount = computed(() =>
+  (form.lines ?? []).reduce((sum, line) => sum + (line.quantity || 0) * (line.unitPrice || 0), 0),
+)
+
+function addLine() {
+  if (!form.lines) {
+    form.lines = []
+  }
+  form.lines.push({ itemName: '', description: '', quantity: 1, unitPrice: 0 })
+}
+
+function removeLine(index: number) {
+  form.lines?.splice(index, 1)
+}
+
+function lineAmount(line: ApprovalLinePayload): number {
+  return (line.quantity || 0) * (line.unitPrice || 0)
+}
+
+function asLine(row: unknown): ApprovalLinePayload {
+  return row as ApprovalLinePayload
 }
 
 const isTodo = computed(() => props.mode === 'todo')
@@ -105,7 +128,7 @@ function openCreate() {
   form.title = ''
   form.category = 'GENERAL'
   form.content = ''
-  form.amount = undefined
+  form.lines = [{ itemName: '', description: '', quantity: 1, unitPrice: 0 }]
   formRef.value?.clearValidate()
   dialogVisible.value = true
 }
@@ -118,13 +141,23 @@ async function save() {
   if (!valid) {
     return
   }
+  const lines = (form.lines ?? []).filter((line) => line.itemName.trim().length > 0)
+  if (lines.length === 0) {
+    ElMessage.warning('请至少填写一条明细')
+    return
+  }
   saving.value = true
   try {
     const id = await createApproval({
       title: form.title,
       category: form.category,
       content: form.content || undefined,
-      amount: form.amount ?? undefined,
+      lines: lines.map((line) => ({
+        itemName: line.itemName,
+        description: line.description || undefined,
+        quantity: line.quantity,
+        unitPrice: line.unitPrice,
+      })),
     })
     ElMessage.success('已提交')
     dialogVisible.value = false
@@ -206,6 +239,7 @@ onMounted(() => {
     </div>
 
     <el-table v-loading="loading" :data="rows" border>
+      <el-table-column prop="requestNo" label="单号" min-width="205" />
       <el-table-column prop="title" label="标题" min-width="180" />
       <el-table-column v-if="isTodo" prop="applicantName" label="申请人" min-width="110" />
       <el-table-column prop="departmentName" label="部门" min-width="110">
@@ -269,11 +303,41 @@ onMounted(() => {
             />
           </el-select>
         </el-form-item>
-        <el-form-item label="金额">
-          <el-input-number v-model="form.amount" :min="0" :precision="2" :step="100" style="width: 100%" />
-        </el-form-item>
         <el-form-item label="说明">
-          <el-input v-model="form.content" type="textarea" :rows="4" maxlength="2000" show-word-limit />
+          <el-input v-model="form.content" type="textarea" :rows="3" maxlength="2000" show-word-limit />
+        </el-form-item>
+        <el-form-item label="明细">
+          <div class="line-editor">
+            <el-table :data="form.lines ?? []" border size="small">
+              <el-table-column label="项目" min-width="140">
+                <template #default="{ row }">
+                  <el-input v-model="row.itemName" placeholder="如 服务器" />
+                </template>
+              </el-table-column>
+              <el-table-column label="数量" width="110">
+                <template #default="{ row }">
+                  <el-input-number v-model="row.quantity" :min="0.0001" :precision="2" :controls="false" style="width: 100%" />
+                </template>
+              </el-table-column>
+              <el-table-column label="单价" width="130">
+                <template #default="{ row }">
+                  <el-input-number v-model="row.unitPrice" :min="0" :precision="2" :controls="false" style="width: 100%" />
+                </template>
+              </el-table-column>
+              <el-table-column label="小计" width="110" align="right">
+                <template #default="{ row }">{{ lineAmount(asLine(row)).toFixed(2) }}</template>
+              </el-table-column>
+              <el-table-column label="" width="60" align="center">
+                <template #default="{ $index }">
+                  <el-button link type="danger" @click="removeLine($index)">删除</el-button>
+                </template>
+              </el-table-column>
+            </el-table>
+            <div class="line-footer">
+              <el-button size="small" @click="addLine">添加明细</el-button>
+              <span class="muted">合计：{{ totalAmount.toFixed(2) }}</span>
+            </div>
+          </div>
         </el-form-item>
       </el-form>
       <template #footer>
@@ -285,3 +349,16 @@ onMounted(() => {
     </el-dialog>
   </div>
 </template>
+
+<style scoped>
+.line-editor {
+  width: 100%;
+}
+
+.line-footer {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin-top: 8px;
+}
+</style>

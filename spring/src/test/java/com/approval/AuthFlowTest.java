@@ -62,6 +62,8 @@ class AuthFlowTest {
 
         // 其它用例会创建用户/部门/审批单，这里清理干净，保证计数断言稳定
         jdbcTemplate.update("delete from approval_step");
+        jdbcTemplate.update("delete from approval_request_line");
+        jdbcTemplate.update("delete from approval_request_revision");
         jdbcTemplate.update("delete from approval_request");
         jdbcTemplate.update("delete from sys_user_role where user_id in "
                 + "(select id from sys_user where username <> ?)", USERNAME);

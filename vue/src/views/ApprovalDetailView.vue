@@ -198,6 +198,7 @@ onMounted(() => {
 
     <el-card v-if="approval" shadow="never" class="block">
       <el-descriptions :column="2" border>
+        <el-descriptions-item label="单号">{{ approval.requestNo }}</el-descriptions-item>
         <el-descriptions-item label="申请人">{{ approval.applicantName }}</el-descriptions-item>
         <el-descriptions-item label="部门">{{ approval.departmentName || '-' }}</el-descriptions-item>
         <el-descriptions-item label="金额">
@@ -215,6 +216,28 @@ onMounted(() => {
           {{ approval.content || '-' }}
         </el-descriptions-item>
       </el-descriptions>
+    </el-card>
+
+    <el-card v-if="approval && approval.lines.length" shadow="never" class="block">
+      <template #header>
+        <span>明细</span>
+      </template>
+      <el-table :data="approval.lines" border size="small">
+        <el-table-column prop="lineNo" label="#" width="60" align="center" />
+        <el-table-column prop="itemName" label="项目" min-width="160">
+          <template #default="{ row }">
+            {{ row.itemName }}
+            <div v-if="row.description" class="muted">{{ row.description }}</div>
+          </template>
+        </el-table-column>
+        <el-table-column prop="quantity" label="数量" width="110" align="right" />
+        <el-table-column label="单价" width="130" align="right">
+          <template #default="{ row }">{{ row.unitPrice.toFixed(2) }}</template>
+        </el-table-column>
+        <el-table-column label="小计" width="130" align="right">
+          <template #default="{ row }">{{ row.amount.toFixed(2) }}</template>
+        </el-table-column>
+      </el-table>
     </el-card>
 
     <el-card v-if="approval" shadow="never" class="block">

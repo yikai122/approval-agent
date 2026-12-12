@@ -60,6 +60,8 @@ class ApprovalFlowTest {
             }
         }
         jdbcTemplate.update("delete from approval_step");
+        jdbcTemplate.update("delete from approval_request_line");
+        jdbcTemplate.update("delete from approval_request_revision");
         jdbcTemplate.update("delete from approval_request");
         jdbcTemplate.update("delete from sys_user_role where user_id in "
                 + "(select id from sys_user where username <> 'admin')");
@@ -187,6 +189,27 @@ class ApprovalFlowTest {
         Browser stranger = createUser("stranger", "路人甲", null);
         mockMvc.perform(get("/api/approvals/" + requestId).session(stranger.session()))
                 .andExpect(status().isForbidden());
+    }
+
+    @Test
+    void linesProduceTotalAmountAndAreReturned() throws Exception {
+        Fixture fixture = createFixture();
+
+        JsonNode created = postJson(fixture.applicant(), "/api/approvals", Map.of(
+                "title", "采购服务器与交换机",
+                "category", "PURCHASE",
+                "lines", List.of(
+                        Map.of("itemName", "服务器", "quantity", 2, "unitPrice", 4300),
+                        Map.of("itemName", "交换机", "quantity", 1, "unitPrice", 800))));
+        long requestId = created.path("data").asLong();
+
+        mockMvc.perform(get("/api/approvals/" + requestId).session(fixture.applicant().session()))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.amount").value(9400.00))
+                .andExpect(jsonPath("$.data.lines.length()").value(2))
+                .andExpect(jsonPath("$.data.lines[0].itemName").value("服务器"))
+                .andExpect(jsonPath("$.data.lines[0].amount").value(8600.00))
+                .andExpect(jsonPath("$.data.requestNo").isNotEmpty());
     }
 
     private long createRequest(Fixture fixture) throws Exception {
