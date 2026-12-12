@@ -16,7 +16,7 @@ public class WorkflowPackage extends BaseEntity {
     private Long id;
     private String code;
     private String name;
-    private String requestType;
+    private String orderType;
     private Integer status;
     private String description;
 }

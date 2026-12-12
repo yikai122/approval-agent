@@ -54,7 +54,7 @@ public class WorkflowDefinitionService {
             int nodeCount = process == null ? 0
                     : activityMapper.findByVersion(process.getId()).size();
             return new WorkflowSummaryView(pkg.getId(), pkg.getCode(), pkg.getName(),
-                    pkg.getRequestType(), pkg.getStatus(), pkg.getDescription(),
+                    pkg.getOrderType(), pkg.getStatus(), pkg.getDescription(),
                     process == null ? null : process.getVersionNo(),
                     process == null ? null : process.getPublishedAt(),
                     nodeCount);
@@ -64,7 +64,7 @@ public class WorkflowDefinitionService {
     public WorkflowDetailView detail(Long id) {
         WorkflowPackage pkg = packageMapper.selectById(id);
         if (pkg == null) {
-            throw BusinessException.notFound("流程模板不存在");
+            throw BusinessException.notFound("流程定义不存在");
         }
         WorkflowProcess process = processMapper.findPublished(pkg.getId());
         List<WorkflowActivity> activities = process == null
@@ -90,7 +90,7 @@ public class WorkflowDefinitionService {
                 .toList();
 
         return new WorkflowDetailView(pkg.getId(), pkg.getCode(), pkg.getName(),
-                pkg.getRequestType(), pkg.getStatus(), pkg.getDescription(),
+                pkg.getOrderType(), pkg.getStatus(), pkg.getDescription(),
                 process == null ? null : process.getVersionNo(),
                 process == null ? null : process.getStatus(),
                 process == null ? null : process.getPublishedAt(),
@@ -101,7 +101,7 @@ public class WorkflowDefinitionService {
     public void disable(Long id) {
         WorkflowPackage pkg = packageMapper.selectById(id);
         if (pkg == null) {
-            throw BusinessException.notFound("流程模板不存在");
+            throw BusinessException.notFound("流程定义不存在");
         }
         pkg.setStatus(1);
         packageMapper.updateById(pkg);
@@ -110,14 +110,14 @@ public class WorkflowDefinitionService {
     /**
      * 按单据类型解析当前发布的流程版本与审批节点。
      */
-    public ResolvedFlow resolve(String requestType, SysUser applicant) {
-        WorkflowPackage pkg = packageMapper.findActiveByRequestType(requestType);
+    public ResolvedFlow resolve(String orderType, SysUser applicant) {
+        WorkflowPackage pkg = packageMapper.findActiveByOrderType(orderType);
         if (pkg == null) {
-            throw new BusinessException("没有启用中的流程模板： " + requestType);
+            throw new BusinessException("没有启用中的流程定义： " + orderType);
         }
         WorkflowProcess process = processMapper.findPublished(pkg.getId());
         if (process == null) {
-            throw new BusinessException("流程模板没有已发布版本： " + pkg.getCode());
+            throw new BusinessException("流程定义没有已发布版本： " + pkg.getCode());
         }
         List<WorkflowActivity> activities = activityMapper.findByVersion(process.getId());
 
@@ -133,7 +133,7 @@ public class WorkflowDefinitionService {
             nodes.add(new ResolvedNode(activity.getNodeCode(), activity.getName(), approver));
         }
         if (nodes.isEmpty()) {
-            throw new BusinessException("流程模板缺少人工审批节点");
+            throw new BusinessException("流程定义缺少人工审批节点");
         }
         return new ResolvedFlow(process.getId(), pkg.getCode(), process.getVersionNo(),
                 process.getDefinitionSnapshot(), nodes);

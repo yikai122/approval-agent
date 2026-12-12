@@ -26,8 +26,8 @@ const form = reactive<DepartmentPayload>({
   code: '',
   name: '',
   managerId: undefined,
-  remark: '',
-  sortNo: 0,
+  description: '',
+  order: 0,
 })
 
 const rules: FormRules = {
@@ -71,8 +71,8 @@ function openCreate() {
   form.code = ''
   form.name = ''
   form.managerId = undefined
-  form.remark = ''
-  form.sortNo = 0
+  form.description = ''
+  form.order = 0
   formRef.value?.clearValidate()
   dialogVisible.value = true
 }
@@ -82,8 +82,8 @@ function openEdit(row: DepartmentView) {
   form.code = row.code
   form.name = row.name
   form.managerId = row.managerId
-  form.remark = row.remark ?? ''
-  form.sortNo = row.sortNo
+  form.description = row.description ?? ''
+  form.order = row.order
   formRef.value?.clearValidate()
   dialogVisible.value = true
 }
@@ -102,8 +102,8 @@ async function save() {
       code: form.code,
       name: form.name,
       managerId: form.managerId ?? undefined,
-      remark: form.remark || undefined,
-      sortNo: form.sortNo ?? 0,
+      description: form.description || undefined,
+      order: form.order ?? 0,
     }
     if (editingId.value === null) {
       await createDepartment(payload)
@@ -166,8 +166,8 @@ onMounted(() => {
         <template #default="{ row }">{{ row.managerName || '-' }}</template>
       </el-table-column>
       <el-table-column prop="userCount" label="人数" width="80" align="center" />
-      <el-table-column prop="remark" label="备注" min-width="180">
-        <template #default="{ row }">{{ row.remark || '-' }}</template>
+      <el-table-column prop="description" label="备注" min-width="180">
+        <template #default="{ row }">{{ row.description || '-' }}</template>
       </el-table-column>
       <el-table-column label="操作" width="150" fixed="right">
         <template #default="{ row }">
@@ -215,10 +215,10 @@ onMounted(() => {
           </el-select>
         </el-form-item>
         <el-form-item label="排序">
-          <el-input-number v-model="form.sortNo" :min="0" :max="999" />
+          <el-input-number v-model="form.order" :min="0" :max="999" />
         </el-form-item>
         <el-form-item label="备注">
-          <el-input v-model="form.remark" type="textarea" :rows="2" maxlength="255" />
+          <el-input v-model="form.description" type="textarea" :rows="2" maxlength="255" />
         </el-form-item>
       </el-form>
       <template #footer>

@@ -1,4 +1,4 @@
-insert into sys_role (code, name, remark)
+insert into sys_role (code, name, description)
 values ('ADMIN', '系统管理员', '内置角色'),
        ('USER', '普通用户', '内置角色');
 
@@ -34,7 +34,7 @@ where r.code = 'USER'
                  'order:create', 'order:view', 'order:approve');
 
 -- 内置流程模板（H2 测试）
-insert into workflow_package (code, name, request_type, status, description)
+insert into workflow_package (code, name, order_type, status, description)
 values ('PURCHASE_DEFAULT', '采购申请流程', 'PURCHASE', 0, 'seed'),
        ('EXPENSE_DEFAULT', '费用报销流程', 'EXPENSE_REIMBURSEMENT', 0, 'seed');
 

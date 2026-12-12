@@ -10,7 +10,7 @@ import type { Permission, RolePayload, RoleView } from '@/types'
 interface RoleForm {
   code: string
   name: string
-  remark: string
+  description: string
   permissionIds: number[]
 }
 
@@ -34,7 +34,7 @@ const formRef = ref<FormInstance>()
 const form = reactive<RoleForm>({
   code: '',
   name: '',
-  remark: '',
+  description: '',
   permissionIds: [],
 })
 
@@ -83,7 +83,7 @@ function openCreate() {
   editingId.value = null
   form.code = ''
   form.name = ''
-  form.remark = ''
+  form.description = ''
   form.permissionIds = []
   formRef.value?.clearValidate()
   dialogVisible.value = true
@@ -93,7 +93,7 @@ function openEdit(row: RoleView) {
   editingId.value = row.id
   form.code = row.code
   form.name = row.name
-  form.remark = row.remark ?? ''
+  form.description = row.description ?? ''
   form.permissionIds = [...row.permissionIds]
   formRef.value?.clearValidate()
   dialogVisible.value = true
@@ -112,7 +112,7 @@ async function save() {
     const payload: RolePayload = {
       code: form.code,
       name: form.name,
-      remark: form.remark || undefined,
+      description: form.description || undefined,
       permissionIds: form.permissionIds,
     }
     if (editingId.value === null) {
@@ -195,8 +195,8 @@ onMounted(() => {
     <el-table v-loading="loading" :data="rows" border>
       <el-table-column prop="code" label="角色标识" min-width="130" />
       <el-table-column prop="name" label="角色名称" min-width="130" />
-      <el-table-column v-if="showRemark" prop="remark" label="备注" min-width="180">
-        <template #default="{ row }">{{ row.remark || '-' }}</template>
+      <el-table-column v-if="showRemark" prop="description" label="备注" min-width="180">
+        <template #default="{ row }">{{ row.description || '-' }}</template>
       </el-table-column>
       <el-table-column prop="userCount" label="用户数" width="80" align="center" />
       <el-table-column label="权限数" width="80" align="center">
@@ -253,7 +253,7 @@ onMounted(() => {
           <el-input v-model="form.name" />
         </el-form-item>
         <el-form-item label="备注">
-          <el-input v-model="form.remark" type="textarea" :rows="2" />
+          <el-input v-model="form.description" type="textarea" :rows="2" />
         </el-form-item>
         <el-form-item label="权限">
           <el-checkbox-group v-model="form.permissionIds" class="permission-group">

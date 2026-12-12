@@ -21,7 +21,7 @@ const typeText: Record<string, string> = {
   EXPENSE_REIMBURSEMENT: '费用报销',
 }
 
-function requestTypeText(value: string): string {
+function orderTypeText(value: string): string {
   return typeText[value] ?? value
 }
 
@@ -91,7 +91,7 @@ onMounted(() => {
       <el-table-column prop="code" label="流程编码" min-width="150" />
       <el-table-column prop="name" label="流程名称" min-width="130" />
       <el-table-column label="单据类型" width="100">
-        <template #default="{ row }">{{ requestTypeText(row.requestType) }}</template>
+        <template #default="{ row }">{{ orderTypeText(row.orderType) }}</template>
       </el-table-column>
       <el-table-column label="版本" width="70" align="center">
         <template #default="{ row }">V{{ row.versionNo ?? '-' }}</template>
@@ -130,7 +130,7 @@ onMounted(() => {
           <el-descriptions :column="1" border>
             <el-descriptions-item label="编码">{{ detail.code }}</el-descriptions-item>
             <el-descriptions-item label="名称">{{ detail.name }}</el-descriptions-item>
-            <el-descriptions-item label="单据类型">{{ requestTypeText(detail.requestType) }}</el-descriptions-item>
+            <el-descriptions-item label="单据类型">{{ orderTypeText(detail.orderType) }}</el-descriptions-item>
             <el-descriptions-item label="版本">
               V{{ detail.versionNo ?? '-' }}（{{ detail.versionStatus ?? '-' }}）
             </el-descriptions-item>

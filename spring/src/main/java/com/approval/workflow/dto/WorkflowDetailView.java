@@ -7,7 +7,7 @@ public record WorkflowDetailView(
         Long id,
         String code,
         String name,
-        String requestType,
+        String orderType,
         Integer status,
         String description,
         Integer versionNo,

@@ -50,7 +50,7 @@ export interface RoleView {
   id: number
   code: string
   name: string
-  remark?: string
+  description?: string
   userCount: number
   permissionIds: number[]
   createdAt?: string
@@ -93,8 +93,8 @@ export interface DepartmentView {
   name: string
   managerId?: number
   managerName?: string
-  remark?: string
-  sortNo: number
+  description?: string
+  order: number
   userCount: number
   createdAt?: string
 }
@@ -103,8 +103,8 @@ export interface DepartmentPayload {
   code: string
   name: string
   managerId?: number
-  remark?: string
-  sortNo?: number
+  description?: string
+  order?: number
 }
 
 export interface OrderTaskView {
@@ -192,7 +192,7 @@ export interface WorkflowSummary {
   id: number
   code: string
   name: string
-  requestType: string
+  orderType: string
   status: number
   description?: string
   versionNo?: number
@@ -204,7 +204,7 @@ export interface WorkflowDetail {
   id: number
   code: string
   name: string
-  requestType: string
+  orderType: string
   status: number
   description?: string
   versionNo?: number
@@ -228,6 +228,6 @@ export interface UserPayload {
 export interface RolePayload {
   code: string
   name: string
-  remark?: string
+  description?: string
   permissionIds?: number[]
 }
