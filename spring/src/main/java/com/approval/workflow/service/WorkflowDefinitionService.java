@@ -130,7 +130,8 @@ public class WorkflowDefinitionService {
             if (approver == null) {
                 throw new BusinessException("流程节点未配置可用的审批人：" + activity.getName());
             }
-            nodes.add(new ResolvedNode(activity.getNodeCode(), activity.getName(), approver));
+            nodes.add(new ResolvedNode(activity.getNodeCode(), activity.getName(),
+                    activity.getId(), approver));
         }
         if (nodes.isEmpty()) {
             throw new BusinessException("流程定义缺少人工审批节点");
@@ -209,6 +210,7 @@ public class WorkflowDefinitionService {
                                String definitionSnapshot, List<ResolvedNode> nodes) {
     }
 
-    public record ResolvedNode(String nodeCode, String nodeName, SysUser approver) {
+    public record ResolvedNode(String nodeCode, String nodeName, Long definitionId,
+                               SysUser approver) {
     }
 }

@@ -22,7 +22,7 @@ public interface WorkEffortPartyAssignmentMapper extends BaseMapper<WorkEffortPa
     @Select("""
             select * from work_effort_party_assignment
              where assignee_user_id = #{assigneeId}
-               and status in ('DONE', 'CLOSED')
+               and status in ('APPROVED', 'REJECTED', 'RETURNED', 'DONE', 'CLOSED')
                and is_deleted = false
             """)
     List<WorkEffortPartyAssignment> findByAssigneeDone(@Param("assigneeId") Long assigneeId);
