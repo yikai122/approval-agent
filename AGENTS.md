@@ -36,7 +36,7 @@ cd agent && uv run pytest
 - **只有 spring 直连数据库**；agent 通过 HTTP 调用 spring，不碰业务库。
 - 前端只调 spring；不允许前端直连数据库或第三方服务代写业务数据。
 - 认证与授权在 `spring/auth`、`spring/config/SecurityConfig`；业务数据读写只在 `spring/system`。
-- 外部参考文档在 `docs/external/`，只作背景，不作为接口或行为契约；契约以 `docs/api.md`、`docs/security.md`、`docs/db-conventions.md` 与代码为准。
+- 外部参考文档在 `docs/external/`，只作背景。接口契约以 `docs/api.md` 与代码为准，安全基线以 `docs/security.md` 为准，表结构规范以 `docs/external/dbdd.md` 第 2 章与已执行的 Flyway 迁移为准。
 
 ## 硬约束
 

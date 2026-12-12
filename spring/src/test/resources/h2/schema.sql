@@ -1,5 +1,5 @@
 -- H2（PostgreSQL 兼容模式）测试库结构，仅用于冒烟测试，不参与生产
--- 字段规范见 docs/db-conventions.md
+-- 字段规范见 docs/external/dbdd.md 第 2 章
 
 create table sys_user
 (
