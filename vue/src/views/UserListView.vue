@@ -1,10 +1,11 @@
 <script setup lang="ts">
-import { onMounted, reactive, ref } from 'vue'
+import { computed, onMounted, reactive, ref } from 'vue'
 import { ElMessage, ElMessageBox, type FormInstance, type FormRules } from 'element-plus'
 import { Plus, Search } from '@element-plus/icons-vue'
 import { createUser, deleteUser, fetchUsers, resetUserPassword, updateUser } from '@/api/users'
 import { fetchRoleOptions } from '@/api/roles'
 import { useAuthStore } from '@/stores/auth'
+import { useViewportWidth } from '@/composables/useViewportWidth'
 import type { RoleView, UserPayload, UserView } from '@/types'
 
 interface UserForm {
@@ -18,6 +19,14 @@ interface UserForm {
 }
 
 const auth = useAuthStore()
+const viewport = useViewportWidth()
+
+// 窄窗口下按重要程度依次隐藏次要列，避免固定操作列遮挡内容
+// 阈值按“内容区宽度 ≈ 视口 - 侧边栏 270 - 内边距”估算，保证可见列不超出容器
+const showNickname = computed(() => viewport.value >= 1000)
+const showLastLogin = computed(() => viewport.value >= 1160)
+const showEmail = computed(() => viewport.value >= 1340)
+const showPhone = computed(() => viewport.value >= 1460)
 
 const loading = ref(false)
 const saving = ref(false)
@@ -263,9 +272,9 @@ onMounted(() => {
     </div>
 
     <el-table v-loading="loading" :data="rows" border>
-      <el-table-column prop="username" label="用户名" min-width="140" />
-      <el-table-column prop="nickname" label="昵称" min-width="120" />
-      <el-table-column label="角色" min-width="180">
+      <el-table-column prop="username" label="用户名" min-width="130" />
+      <el-table-column v-if="showNickname" prop="nickname" label="昵称" min-width="110" />
+      <el-table-column label="角色" min-width="150">
         <template #default="{ row }">
           <el-tag v-for="role in row.roles" :key="role.id" size="small" class="role-tag">
             {{ role.name }}
@@ -273,23 +282,23 @@ onMounted(() => {
           <span v-if="!row.roles.length" class="muted">未分配</span>
         </template>
       </el-table-column>
-      <el-table-column prop="email" label="邮箱" min-width="180">
+      <el-table-column v-if="showEmail" prop="email" label="邮箱" min-width="180">
         <template #default="{ row }">{{ row.email || '-' }}</template>
       </el-table-column>
-      <el-table-column prop="phone" label="手机号" min-width="130">
+      <el-table-column v-if="showPhone" prop="phone" label="手机号" min-width="130">
         <template #default="{ row }">{{ row.phone || '-' }}</template>
       </el-table-column>
-      <el-table-column label="状态" width="90" align="center">
+      <el-table-column label="状态" width="80" align="center">
         <template #default="{ row }">
           <el-tag :type="row.status === 0 ? 'success' : 'danger'" size="small">
             {{ row.status === 0 ? '正常' : '停用' }}
           </el-tag>
         </template>
       </el-table-column>
-      <el-table-column label="上次登录" min-width="170">
+      <el-table-column v-if="showLastLogin" label="上次登录" min-width="160">
         <template #default="{ row }">{{ formatDateTime(row.lastLoginAt) }}</template>
       </el-table-column>
-      <el-table-column label="操作" width="220" fixed="right">
+      <el-table-column label="操作" width="200" fixed="right">
         <template #default="{ row }">
           <el-button
             v-if="auth.hasPerm('system:user:update')"

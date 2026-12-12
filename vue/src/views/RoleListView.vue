@@ -1,9 +1,10 @@
 <script setup lang="ts">
-import { onMounted, reactive, ref } from 'vue'
+import { computed, onMounted, reactive, ref } from 'vue'
 import { ElMessage, ElMessageBox, type FormInstance, type FormRules } from 'element-plus'
 import { Plus, Search } from '@element-plus/icons-vue'
 import { createRole, deleteRole, fetchPermissions, fetchRoles, updateRole } from '@/api/roles'
 import { useAuthStore } from '@/stores/auth'
+import { useViewportWidth } from '@/composables/useViewportWidth'
 import type { Permission, RolePayload, RoleView } from '@/types'
 
 interface RoleForm {
@@ -14,6 +15,9 @@ interface RoleForm {
 }
 
 const auth = useAuthStore()
+const viewport = useViewportWidth()
+
+const showRemark = computed(() => viewport.value >= 1050)
 
 const loading = ref(false)
 const saving = ref(false)
@@ -189,13 +193,13 @@ onMounted(() => {
     </div>
 
     <el-table v-loading="loading" :data="rows" border>
-      <el-table-column prop="code" label="角色标识" min-width="140" />
-      <el-table-column prop="name" label="角色名称" min-width="140" />
-      <el-table-column prop="remark" label="备注" min-width="200">
+      <el-table-column prop="code" label="角色标识" min-width="130" />
+      <el-table-column prop="name" label="角色名称" min-width="130" />
+      <el-table-column v-if="showRemark" prop="remark" label="备注" min-width="180">
         <template #default="{ row }">{{ row.remark || '-' }}</template>
       </el-table-column>
-      <el-table-column prop="userCount" label="用户数" width="90" align="center" />
-      <el-table-column label="权限数" width="90" align="center">
+      <el-table-column prop="userCount" label="用户数" width="80" align="center" />
+      <el-table-column label="权限数" width="80" align="center">
         <template #default="{ row }">{{ row.permissionIds.length }}</template>
       </el-table-column>
       <el-table-column label="操作" width="160" fixed="right">
