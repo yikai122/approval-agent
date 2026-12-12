@@ -17,6 +17,10 @@ agent/.pytest_cache/
 agent/.ruff_cache/
 agent/*.egg-info/
 
+# 本地工具状态
+.dshwolf/
+.dsh-acl-recovery/
+
 # IDE
 .idea/
 .vscode/
