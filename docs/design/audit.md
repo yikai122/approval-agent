@@ -149,7 +149,7 @@ public ApiResponse<Long> create(@Valid @RequestBody UserCreateRequest request) {
 - 字段名黑名单（递归匹配 key）：`password`、`oldPassword`、`newPassword`、`token`、`secret`、`code`、`cookie`、`authorization`；
 - 手机号/邮箱按 `docs/security.md` 脱敏；
 - `detail` 2000 字符、`error_msg` 512、`extra` 8KB、`user_agent` 256；
-- **绝不落** Cookie、`X-XSRF-TOKEN`、密码哈希。
+- **绝不落** Cookie、密码哈希。
 
 ### 3.5 不可篡改
 

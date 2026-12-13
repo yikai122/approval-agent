@@ -8,7 +8,7 @@
 
 - `code = 0` 表示成功，其余为错误码（400/401/403/404/409/500）。
 - 未登录返回 `401`；无权限返回 `403`；参数错误返回 `400`。
-- 所有写请求（POST/PUT/PATCH/DELETE）必须带 CSRF 头。
+- 写请求（POST/PUT/PATCH/DELETE）只接受 `Content-Type: application/json`；CSRF 依赖 `SameSite=Lax`，不使用 token。
 - 标注「（规划）」的接口属于企业权限基线 V25+，当前代码尚未实现；契约以 [permission.md](./design/permission.md) 第 8 节为准。
 - 下方接口表中的 `order:*` 是当前实现；V29 后统一为 `approval:order:*`，`system:audit:list` 改为 `system:auditlog:list`，见文末规划节。
 
@@ -16,7 +16,6 @@
 
 | 方法 | 路径 | 鉴权 | 说明 |
 |---|---|---|---|
-| GET | `/api/auth/csrf` | 公开 | 获取 CSRF token，同时建立匿名会话 |
 | GET | `/api/auth/captcha` | 公开 | 获取图形验证码（PNG Base64，2 分钟有效，一次性） |
 | POST | `/api/auth/login` | 公开 | 用户名密码登录 |
 | GET | `/api/auth/me` | 登录 | 当前用户、角色、权限 |
@@ -51,12 +50,6 @@
 
 成功返回 `{ "code": 0 }`。目标会话的下一次请求返回 `401 会话已失效，请重新登录`。
 
-### GET /api/auth/csrf
-
-```json
-{ "code": 0, "message": "ok", "data": { "headerName": "X-XSRF-TOKEN", "token": "..." } }
-```
-
 ### POST /api/auth/login
 
 ```json
@@ -68,10 +61,10 @@
 登录成功：
 
 ```json
-{ "code": 0, "message": "ok", "data": { "passwordChangeRequired": false, "user": { "id": 1, "username": "admin", "roles": ["ADMIN"], "permissions": ["system:user:list"] } } }
+{ "code": 0, "message": "ok", "data": { "user": { "id": 1, "username": "admin", "roles": ["ADMIN"], "permissions": ["system:user:list"] } } }
 ```
 
-`passwordChangeRequired = true` 表示管理员刚重置密码：除改密、登出、`/api/auth/me` 外，其它接口返回 `403 请先修改密码`。
+登录成功不返回 MFA 与强制改密字段；密码重置直接生效，不做首次登录拦截。
 
 失败统一返回：
 
@@ -408,13 +401,7 @@ taxRate/amountExTax/taxAmount/discountAmount/amount`）、
 
 ### 认证增量
 
-`POST /api/auth/login` 的成功响应：
-
-```json
-{ "passwordChangeRequired": false }
-```
-
-- `passwordChangeRequired = true`：管理员刚重置密码，只能访问改密与登出接口。
+无。MFA 与强制改密已移出范围，登录响应只返回用户、角色与权限。
 
 ### 系统管理增量
 
@@ -446,7 +433,7 @@ taxRate/amountExTax/taxAmount/discountAmount/amount`）、
 | 400 | 400 | 参数校验失败、业务规则不满足 |
 | 400 | 4002 | 需要图形验证码，或其校验失败 |
 | 401 | 401 | 未登录、会话过期或已被踢下线、密码错误 |
-| 403 | 403 | 权限不足或 CSRF 校验失败 |
+| 403 | 403 | 权限不足 |
 | 404 | 404 | 资源不存在 |
 | 409 | 409 | 唯一约束冲突、存在关联引用 |
 | 500 | 500 | 未预期异常（不返回堆栈） |

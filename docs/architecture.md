@@ -50,7 +50,7 @@ Nginx（公网，app.<domain> / api.<domain>）
 
 | 能力 | 选型 | 说明 |
 |---|---|---|
-| Web / 安全 | Spring Boot Web + Spring Security | 会话 Cookie、CSRF、方法级权限 |
+| Web / 安全 | Spring Boot Web + Spring Security | 会话 Cookie、RBAC、方法级权限 |
 | 持久化 | MyBatis-Plus + PostgreSQL + Flyway | 迁移只增不改；JSONB 由类型处理器映射 |
 | 前端 | Vue 3 + Element Plus | 与 spring 的契约见 `api.md` |
 | Agent | FastAPI + 大模型 API | 独立部署，HTTP 调用 |
@@ -68,7 +68,7 @@ common ← platform ← identity ← workflow ← order ← integration
 
 ## 6 非功能约束
 
-- **安全**：登录凭证用 `HttpOnly; Secure; SameSite=Lax` Cookie；写请求带 CSRF；密码 BCrypt 12；失败锁定；会话空闲 30 分钟、绝对 8 小时、并发 2。
+- **安全**：登录凭证用 `HttpOnly; Secure; SameSite=Lax` Cookie；CSRF 依赖 SameSite + JSON 写接口，不使用 token；密码 BCrypt 12；验证码 + 失败锁定；会话空闲 30 分钟、绝对 8 小时、并发 5。
 - **审计**：用户、角色、权限、单据与流程的关键变更必须留痕；审计记录只追加。
 - **一致性**：单据状态与流程状态分离；跨模块写操作在同一事务内，或通过幂等回调补偿。
 - **可降级**：Agent 是增强能力，超时或失败不阻断业务；降级必须可观测。

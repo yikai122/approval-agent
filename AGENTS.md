@@ -43,10 +43,10 @@ cd agent && uv run pytest
 ## 硬约束
 
 - 登录凭证用 `HttpOnly; Secure; SameSite=Lax` Cookie，**禁止**把 token 放进 `localStorage` / `sessionStorage`。
-- 写请求必须带 `X-XSRF-TOKEN`；token 来自 `GET /api/auth/csrf`，只存内存。
+- CSRF 已关闭：依赖 `SameSite=Lax`，写请求只收 `application/json`；不提供 `/api/auth/csrf`。
 - 接口统一返回 `{code, message, data}`，`code=0` 表示成功；`4002` 表示需要图形验证码。
-- 密码 BCrypt strength 12；失败 2 次要求验证码，失败 5 次锁定 15 分钟。
-- 会话：空闲 30 分钟、绝对 8 小时、并发最多 2 个；踢线后下一次请求必须 401。
+- 密码 BCrypt strength 12，长度 8–128；失败 2 次要求验证码，失败 5 次锁定 15 分钟；不做密码历史、强制改密与周期过期。
+- 会话：空闲 30 分钟、绝对 8 小时、并发最多 5 个；踢线后下一次请求必须 401。
 - 不提交任何密钥、凭据、`.env`、私钥；生产配置只在虚拟机 `/etc/approval/approval.env`。
 
 ## 数据库

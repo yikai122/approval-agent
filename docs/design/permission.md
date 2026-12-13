@@ -32,7 +32,7 @@
 - 身份与权限层 14 张表：7 张既有表 + V25/V26 的 `sys_post`、`sys_user_post` + V27 的 `sys_role_dept` + V28 的 `sys_login_log`、`sys_user_mfa_recovery_code`、`sys_password_history`、`sys_user_session`。
 - 字段扩展：`sys_user`、`sys_role`、`sys_dept`、`sys_permission`；`sys_user_role` / `sys_role_permission` 的授予信息 V25 已加，不再重复。
 - 权限码统一为 `module:resource:action`：`order:*` 改为 `approval:order:*`，`system:audit:list` 改为 `system:auditlog:list`；新增 10 个管理类权限码；资源树种子与角色授权迁移。
-- 认证相关行为：自助改密、密码历史、登录日志、会话落库与权限变更踢线。
+- 认证相关行为：自助改密、登录日志、会话与权限变更踢线；密码历史与强制改密已移出范围。
 - 接口与前端约定的增量（见第 8 节）。
 
 ### 1.3 范围外
@@ -52,7 +52,7 @@
 | 数据范围 | 无 | `data_scope` + `sys_role_dept` |
 | 部门层级 | 两级，V25 已有启停 | 最多五级，`ancestors` + `level` |
 | 岗位 | V26 已有 `sys_post` / `sys_user_post` | 纳入菜单与人员编辑，不参与授权 |
-| 密码历史 | 无 | 最近 5 次不可复用 |
+| 密码历史 | 无 | 不做（见 `security.md`） |
 | MFA 恢复码 | 已实现表 | V30 移出范围，不实施 |
 | 登录日志 | 混在审计表 | 独立 `sys_login_log` |
 | 会话 | 单实例内存 | Spring Session + `sys_user_session` 元数据 |
@@ -278,11 +278,9 @@ system:auditlog:export    system:loginlog:export
 
 ### 6.2 密码
 
-- 自助改密：`PUT /api/auth/password`，必须携带当前密码；新密码走 `CredentialPolicy`。
-- 密码历史：`sys_password_history` 保留最近 5 次 BCrypt 哈希，新密码命中历史则拒绝。
-- 管理员重置：`PUT /api/system/users/{id}/password` 设置 `must_change_password = true`，并记录历史。
-- `must_change_password = true` 时，登录响应返回 `passwordChangeRequired = true`；除改密/登出外，其它接口返回 403，直到改密完成。
-- **不做周期性强制过期**：遵循 NIST SP 800-63B，避免弱化密码质量；需要合规时再以配置开启 90 天过期，不默认开启。
+- 自助改密：`PUT /api/auth/password`，必须携带当前密码；新密码走 `CredentialPolicy`（BCrypt 12、8–128 位）。
+- 管理员重置：`PUT /api/system/users/{id}/password` 直接生效，并吊销目标用户会话。
+- **不做**密码历史、强制改密与周期过期；`sys_password_history` 表与 `must_change_password` 列保留但不再写入（见 `security.md` 第 8 节）。
 - 改密成功后写入 `password_updated_time`，并踢掉该用户其它会话。
 
 ### 6.3 MFA（已移出范围）
@@ -300,7 +298,7 @@ V30 已删除 TOTP 相关表、列与权限码：本项目定位为审批工作�
 ### 6.5 会话
 
 - 目标：会话上下文由 Spring Session JDBC/Redis 持久化，`sys_user_session` 保存可查询的元数据与吊销状态。
-- 空闲 30 分钟、绝对 8 小时、并发最多 2 个，保持现状。
+- 空闲 30 分钟、绝对 8 小时、并发最多 5 个。
 - 登录写 `sys_user_session`；登出/踢线写 `revoked_time`；过滤器在下一次请求校验吊销状态并返回 401。
 - 多实例部署不再依赖本地 `SessionRegistry`；单实例也使用同一套表，避免重启后“在线会话”列表失真。
 - 踢线、改密、角色/权限/状态变更都必须写 `sys_user_session.revoked_time` 并清理 Spring Session。
@@ -385,11 +383,7 @@ having count(*) > 1;
 | PUT | `/api/system/users/{id}/mfa/reset` | `system:user:reset-mfa` | 重置 MFA |
 | GET | `/api/system/depts/tree` | `system:dept:list` | 部门树 |
 
-`POST /api/auth/login` 响应增加两个布尔字段：
-
-```json
-{ "mfaRequired": false, "mfaSetupRequired": false, "passwordChangeRequired": false }
-```
+登录响应只返回用户、角色与权限；不包含 MFA 与强制改密字段（见 `security.md` v2.0）。
 
 ### 8.2 代码分层
 
@@ -403,7 +397,7 @@ having count(*) > 1;
 | `spring/system/service/PostService` | 岗位 CRUD、用户岗位绑定（已存在） |
 | `spring/system/service/RoleService` | 角色状态、数据范围、授权 |
 | `spring/system/datascope/DataScope` | 当前用户数据范围解析与 SQL 条件 |
-| `spring/security` | 过滤器、Principal、CSRF、会话装配；不写业务规则 |
+| `spring/security` | 过滤器、Principal、会话装配；不写业务规则 |
 
 - `AuthController` 只做参数校验与响应转换，不再直接注入 `SysUserMapper`。
 - `auth` / `security` 依赖 `system.service`，不直接依赖 `system.mapper`。
@@ -413,8 +407,8 @@ having count(*) > 1;
 
 - 路由守卫：`GET /api/auth/menus` 动态注册路由；无菜单权限的路由不注册。
 - 按钮：`v-permission="'system:user:create'"`，权限码来自 `/api/auth/me`。
-- 登录后处理优先级：`mfaSetupRequired` → `mfaRequired` → `passwordChangeRequired` → 正常进入。
-- 角色页增加“数据范围”和多选部门；用户页增加工号、岗位多选、状态、解锁、重置 MFA。
+- 登录成功后直接进入；MFA 与强制改密已移出范围。
+- 角色页增加“数据范围”和多选部门；用户页增加工号、岗位多选、状态与解锁。
 - 部门页改为树表；岗位/字典/参数页沿用 V26 的 CRUD；切换状态、拖动层级时调用后端校验。
 
 ## 9 验收标准
@@ -425,10 +419,10 @@ having count(*) > 1;
 4. 菜单树：`ADMIN` 看到全部；`STAFF` 只看到“我的单据”；未授权菜单不返回。
 5. 数据范围：`SELF` 用户查不到他人单据；`DEPT_AND_CHILD` 能查到下级部门；`CUSTOM` 只返回配置部门；待办不受影响。
 6. 角色停用后，该角色用户下一次请求 401；重新启用并重新登录后恢复授权。
-7. 管理员未绑定 MFA 时登录只能进入绑定页；绑定后恢复码只展示一次，旧码作废。
-8. 密码历史：连续改回最近 5 次内的密码被拒绝；管理员重置后首次登录必须改密。
-9. 登录日志可按账号/时间/结果查询；日志中不出现密码、token、TOTP 密钥。
-10. 会话落库后重启应用，未过期会话仍有效；踢线后下一次请求 401；并发仍限制为 2。
+7. MFA 已移出范围，登录只做用户名 + 密码。
+8. 密码：BCrypt 12、8–128 位；不做密码历史与强制改密。
+9. 登录日志可按账号/时间/结果查询；日志中不出现密码与 token。
+10. 踢线后下一次请求 401；并发上限 5。
 11. `docs/db-design.md`、`docs/design/org.md`、`docs/security.md`、`docs/api.md` 与本文无矛盾。
 
 ## 10 待确认

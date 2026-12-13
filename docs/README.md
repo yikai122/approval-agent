@@ -27,7 +27,7 @@
 | [module-design.md](./module-design.md) | 7 模块边界、依赖方向、表/URL/权限归属 | 是 | 生效（结构已定、实现待迁） |
 | [api.md](./api.md) | 接口路径、方法、请求、响应、错误码 | 是 | 目标契约，待随迁移对齐 |
 | [db-design.md](./db-design.md) | 表、列、索引、约束与迁移规范 | 是 | 生效 |
-| [security.md](./security.md) | 认证、会话、CSRF、密码与权限边界 | 是 | 目标基线 |
+| [security.md](./security.md) | 认证、会话、Cookie、密码与权限边界 | 是 | 生效 |
 | [scope/README.md](./scope/README.md) | 六个模块做什么、什么条件才做、什么不做 | 是（范围） | 生效 |
 | [design/README.md](./design/README.md) | 组织、权限、审计、流程定义怎么实现 | 否 | 设计稿 |
 | [ai/README.md](./ai/README.md) | 大模型与 Agent 怎么引入、怎么降级 | 否（设计说明） | 生效 |

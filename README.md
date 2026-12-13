@@ -14,7 +14,7 @@ approval-agent/
 
 ## 当前进度
 
-已完成：登录、会话、CSRF、用户/角色/权限 CRUD、审计日志、部署配置。
+已完成：登录、会话、用户/角色/权限 CRUD、审计日志、部署配置。
 未开始：审批业务模型、审批流、Agent 推理。
 
 ## 快速开始
@@ -82,9 +82,9 @@ uv run pytest
 ## 约定
 
 - 前端不存 token，登录态由 `HttpOnly; Secure; SameSite=Lax` Cookie 承载
-- 写请求必须带 `X-XSRF-TOKEN`（值来自 `GET /api/auth/csrf`，只存内存）
+- CSRF 关闭，依赖 `SameSite=Lax`；写请求只接受 `application/json`
 - 密码 BCrypt strength 12；连续 5 次失败锁定 15 分钟；失败 2 次后要求图形验证码
-- 会话空闲 30 分钟、绝对上限 8 小时、并发最多 2
+- 会话空闲 30 分钟、绝对上限 8 小时、并发最多 5
 - 「账号安全」页可查看在线会话并踢下线，被踢会话下一次请求返回 401
 - 用户/角色/权限的增删改全部写审计日志
 

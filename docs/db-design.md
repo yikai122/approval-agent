@@ -182,7 +182,7 @@ erDiagram
 | `last_login_ip` | `varchar(64)` | 是 | 最近登录 IP（V25） |
 | `password_updated_time` | `timestamptz` | 是 | 密码最后修改时间（V25） |
 | `description` | `varchar(255)` | 是 | 备注（V25） |
-| `must_change_password` | `boolean` | 否 | 管理员重置后强制改密，默认 `false`（V27） |
+| `must_change_password` | `boolean` | 否 | 管理员重置后强制改密，默认 `false`（V27；功能已移出范围，列保留） |
 
 - 唯一：`uq_sys_user_uuid`、`uq_sys_user_username`（部分索引 `where is_deleted = false`）、
   `uq_sys_user_employee_no`、`uq_sys_user_email (lower(email))`、`uq_sys_user_phone`（均带 `is_deleted = false` 与非空条件）
@@ -425,11 +425,11 @@ erDiagram
   `ix_sys_login_log_user_time (user_id, login_time desc)`、`ix_sys_login_log_time (login_time)`
 - 外键：`fk_sys_login_log_user_id → sys_user.id ON DELETE SET NULL`；账号不存在时 `user_id` 为空
 - 检查：`ck_sys_login_log_result (result in ('SUCCESS','FAILURE'))`
-- 保留：180 天，由定时任务清理；`approval_app` 撤销 `UPDATE/DELETE`。
+- 保留：目标 180 天，由定时任务清理（当前未实现）；`approval_app` 撤销 `UPDATE/DELETE`。
 
 #### `sys_password_history`
 
-密码历史，只追加，用于最近 N 次不可复用（V28）。
+密码历史（V28 建表）。功能已移出范围，表保留但不再写入。
 
 | 字段 | 类型 | 空 | 说明 |
 |---|---|---|---|
