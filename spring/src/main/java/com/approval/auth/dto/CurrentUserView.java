@@ -6,7 +6,6 @@ public record CurrentUserView(
         Long id,
         String username,
         String nickname,
-        boolean mfaEnabled,
         List<String> roles,
         List<String> permissions
 ) {

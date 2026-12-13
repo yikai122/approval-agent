@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { onMounted, reactive, ref } from 'vue'
+import { computed, onMounted, reactive, ref } from 'vue'
 import { ElMessage, ElMessageBox, type FormInstance, type FormRules } from 'element-plus'
 import { Plus } from '@element-plus/icons-vue'
 import {
@@ -25,10 +25,16 @@ const formRef = ref<FormInstance>()
 const form = reactive<DepartmentPayload>({
   code: '',
   name: '',
+  parentId: undefined,
   managerId: undefined,
+  status: 0,
   description: '',
   order: 0,
 })
+
+const parentOptions = computed(() =>
+  rows.value.filter((row) => row.id !== editingId.value),
+)
 
 const rules: FormRules = {
   code: [
@@ -70,7 +76,9 @@ function openCreate() {
   editingId.value = null
   form.code = ''
   form.name = ''
+  form.parentId = undefined
   form.managerId = undefined
+  form.status = 0
   form.description = ''
   form.order = 0
   formRef.value?.clearValidate()
@@ -81,11 +89,20 @@ function openEdit(row: DepartmentView) {
   editingId.value = row.id
   form.code = row.code
   form.name = row.name
+  form.parentId = row.parentId
   form.managerId = row.managerId
+  form.status = row.status ?? 0
   form.description = row.description ?? ''
   form.order = row.order
   formRef.value?.clearValidate()
   dialogVisible.value = true
+}
+
+function parentName(row: DepartmentView): string {
+  if (!row.parentId) {
+    return '-'
+  }
+  return rows.value.find((item) => item.id === row.parentId)?.name ?? '-'
 }
 
 async function save() {
@@ -101,7 +118,9 @@ async function save() {
     const payload: DepartmentPayload = {
       code: form.code,
       name: form.name,
+      parentId: form.parentId ?? undefined,
       managerId: form.managerId ?? undefined,
+      status: form.status ?? 0,
       description: form.description || undefined,
       order: form.order ?? 0,
     }
@@ -162,6 +181,9 @@ onMounted(() => {
     <el-table v-loading="loading" :data="rows" border>
       <el-table-column prop="code" label="编码" min-width="120" />
       <el-table-column prop="name" label="部门名称" min-width="140" />
+      <el-table-column label="上级部门" min-width="120">
+        <template #default="{ row }">{{ parentName(row as DepartmentView) }}</template>
+      </el-table-column>
       <el-table-column label="主管" min-width="120">
         <template #default="{ row }">{{ row.managerName || '-' }}</template>
       </el-table-column>
@@ -203,6 +225,22 @@ onMounted(() => {
         </el-form-item>
         <el-form-item label="名称" prop="name">
           <el-input v-model="form.name" placeholder="如 技术部" />
+        </el-form-item>
+        <el-form-item label="上级部门">
+          <el-select v-model="form.parentId" clearable filterable placeholder="不选表示一级部门" style="width: 100%">
+            <el-option
+              v-for="dept in parentOptions"
+              :key="dept.id"
+              :label="dept.name"
+              :value="dept.id"
+            />
+          </el-select>
+        </el-form-item>
+        <el-form-item label="状态">
+          <el-radio-group v-model="form.status">
+            <el-radio :value="0">启用</el-radio>
+            <el-radio :value="1">停用</el-radio>
+          </el-radio-group>
         </el-form-item>
         <el-form-item label="主管">
           <el-select v-model="form.managerId" clearable filterable placeholder="选择部门主管" style="width: 100%">

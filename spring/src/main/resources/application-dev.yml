@@ -28,13 +28,10 @@ app:
   security:
     cors:
       allowed-origins: http://localhost:5173,http://127.0.0.1:5173
-    mfa:
-      # 仅用于本地调试，保证重启后已绑定的 TOTP 仍可解密
-      encryption-key: xoyf9YdD/i8c/VsL36TrTS+SwXcOkTzx81MsQvZtibM=
     bootstrap:
       # 固定初始密码，便于反复重建本地库后登录
       admin-username: admin
-      admin-password: AgentAdmin@12345
+      admin-password: Admin@123456
 
 logging:
   level:

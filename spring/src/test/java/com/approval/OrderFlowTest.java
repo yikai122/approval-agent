@@ -85,6 +85,8 @@ class OrderFlowTest {
 
         JsonNode created = postJson(fixture.applicant(), "/api/orders",
                 Map.of("title", "差旅报销", "orderType", "EXPENSE_REIMBURSEMENT", "reason", "上海出差 3 天",
+                        "expenseCategory", "TRAVEL", "expenseDate", "2026-12-10",
+                        "payeeName", "张三",
                         "items", java.util.List.of(java.util.Map.of("itemName", "差旅", "quantity", 1, "unitPrice", 3200))));
         long requestId = created.path("data").asLong();
         assertThat(requestId).isPositive();
@@ -136,9 +138,10 @@ class OrderFlowTest {
         JsonNode created = postJson(fixture.applicant(), "/api/orders/draft", Map.of(
                 "title", "暂存采购单",
                 "orderType", "PURCHASE",
+                "expectArrivalDate", "2026-12-25",
                 "items", List.of(
-                        Map.of("itemName", "服务器", "quantity", 2, "unitPrice", 4300),
-                        Map.of("itemName", "交换机", "quantity", 1, "unitPrice", 800))));
+                        Map.of("itemName", "服务器", "quantity", 2, "unitPrice", 4300, "unit", "台"),
+                        Map.of("itemName", "交换机", "quantity", 1, "unitPrice", 800, "unit", "台"))));
         long orderId = created.path("data").asLong();
         assertThat(orderId).isPositive();
 
@@ -153,7 +156,8 @@ class OrderFlowTest {
         Map<String, Object> update = Map.of(
                 "title", "暂存采购单 v2",
                 "orderType", "PURCHASE",
-                "items", List.of(Map.of("itemName", "服务器", "quantity", 3, "unitPrice", 4300)));
+                "expectArrivalDate", "2026-12-26",
+                "items", List.of(Map.of("itemName", "服务器", "quantity", 3, "unitPrice", 4300, "unit", "台")));
         mockMvc.perform(put("/api/orders/" + orderId + "/draft")
                         .session(fixture.applicant().session())
                         .header(fixture.applicant().headerName(), fixture.applicant().token())
@@ -275,9 +279,10 @@ class OrderFlowTest {
         JsonNode created = postJson(fixture.applicant(), "/api/orders", Map.of(
                 "title", "采购服务器与交换机",
                 "orderType", "PURCHASE",
+                "expectArrivalDate", "2026-12-27",
                 "items", List.of(
-                        Map.of("itemName", "服务器", "quantity", 2, "unitPrice", 4300),
-                        Map.of("itemName", "交换机", "quantity", 1, "unitPrice", 800))));
+                        Map.of("itemName", "服务器", "quantity", 2, "unitPrice", 4300, "unit", "台"),
+                        Map.of("itemName", "交换机", "quantity", 1, "unitPrice", 800, "unit", "台"))));
         long requestId = created.path("data").asLong();
 
         mockMvc.perform(get("/api/orders/" + requestId).session(fixture.applicant().session()))
@@ -401,6 +406,179 @@ class OrderFlowTest {
                 .andExpect(jsonPath("$.data.total").value(1));
     }
 
+    /**
+     * V17：单据头/单据体新增业务字段必须落库可回读；金额按 ERP 口径拆分税额。
+     * 单价为不含税价：数量 1 × 单价 100，税率 13% → 不含税 100、税额 13、价税合计 113。
+     */
+    @Test
+    void orderCarriesBusinessFieldsAndSplitsTax() throws Exception {
+        Fixture fixture = createFixture();
+
+        JsonNode created = postJson(fixture.applicant(), "/api/orders", Map.ofEntries(
+                Map.entry("title", "采购服务器"),
+                Map.entry("orderType", "PURCHASE"),
+                Map.entry("reason", "机房扩容"),
+                Map.entry("expectArrivalDate", "2026-12-20"),
+                Map.entry("purchaseMode", "INQUIRY"),
+                Map.entry("paymentMethod", "TRANSFER"),
+                Map.entry("urgency", "HIGH"),
+                Map.entry("costCenter", "CC-1001"),
+                Map.entry("projectCode", "PRJ-9"),
+                Map.entry("contractNo", "HT-2026-001"),
+                Map.entry("paymentTerms", "月结30天"),
+                Map.entry("attachmentCount", 2),
+                Map.entry("items", List.of(Map.of(
+                        "itemName", "服务器",
+                        "quantity", 1,
+                        "unitPrice", 100,
+                        "unit", "台",
+                        "spec", "2U 双路",
+                        "categoryCode", "IT-HW",
+                        "materialCode", "M-001",
+                        "taxRate", 0.13)))));
+        long orderId = created.path("data").asLong();
+        assertThat(orderId).isPositive();
+
+        mockMvc.perform(get("/api/orders/" + orderId).session(fixture.applicant().session()))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.amountExTax").value(100.00))
+                .andExpect(jsonPath("$.data.taxAmount").value(13.00))
+                .andExpect(jsonPath("$.data.totalAmount").value(113.00))
+                .andExpect(jsonPath("$.data.expectArrivalDate").value("2026-12-20"))
+                .andExpect(jsonPath("$.data.purchaseMode").value("INQUIRY"))
+                .andExpect(jsonPath("$.data.paymentMethod").value("TRANSFER"))
+                .andExpect(jsonPath("$.data.urgency").value("HIGH"))
+                .andExpect(jsonPath("$.data.costCenter").value("CC-1001"))
+                .andExpect(jsonPath("$.data.projectCode").value("PRJ-9"))
+                .andExpect(jsonPath("$.data.contractNo").value("HT-2026-001"))
+                .andExpect(jsonPath("$.data.attachmentCount").value(2))
+                .andExpect(jsonPath("$.data.items[0].unit").value("台"))
+                .andExpect(jsonPath("$.data.items[0].spec").value("2U 双路"))
+                .andExpect(jsonPath("$.data.items[0].categoryCode").value("IT-HW"))
+                .andExpect(jsonPath("$.data.items[0].amountExTax").value(100.00))
+                .andExpect(jsonPath("$.data.items[0].taxAmount").value(13.00))
+                .andExpect(jsonPath("$.data.items[0].amount").value(113.00));
+    }
+
+    /**
+     * 折扣按不含税口径扣减：100 - 10 = 90，税额 11.70，价税合计 101.70。
+     */
+    @Test
+    void discountIsAppliedBeforeTax() throws Exception {
+        Fixture fixture = createFixture();
+
+        JsonNode created = postJson(fixture.applicant(), "/api/orders", Map.of(
+                "title", "折后采购",
+                "orderType", "PURCHASE",
+                "expectArrivalDate", "2026-12-21",
+                "items", List.of(Map.of(
+                        "itemName", "交换机",
+                        "quantity", 1,
+                        "unitPrice", 100,
+                        "unit", "台",
+                        "taxRate", 0.13,
+                        "discountAmount", 10))));
+        long orderId = created.path("data").asLong();
+
+        mockMvc.perform(get("/api/orders/" + orderId).session(fixture.applicant().session()))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.amountExTax").value(90.00))
+                .andExpect(jsonPath("$.data.taxAmount").value(11.70))
+                .andExpect(jsonPath("$.data.totalAmount").value(101.70));
+    }
+
+    /**
+     * 提交时按类型卡最小必填集合；暂存允许半成品。
+     */
+    @Test
+    void purchaseSubmitRequiresArrivalDateButDraftDoesNot() throws Exception {
+        Fixture fixture = createFixture();
+
+        MvcResult rejected = mockMvc.perform(post("/api/orders")
+                        .session(fixture.applicant().session())
+                        .header(fixture.applicant().headerName(), fixture.applicant().token())
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(objectMapper.writeValueAsString(Map.of(
+                                "title", "缺到货日",
+                                "orderType", "PURCHASE",
+                                "items", List.of(Map.of("itemName", "服务器", "quantity", 1,
+                                        "unitPrice", 100, "unit", "台"))))))
+                .andExpect(status().isBadRequest())
+                .andReturn();
+        assertThat(objectMapper.readTree(
+                        rejected.getResponse().getContentAsString(StandardCharsets.UTF_8))
+                        .path("message").asText())
+                .contains("期望到货");
+
+        // 暂存不校验类型必填，允许存半成品
+        JsonNode draft = postJson(fixture.applicant(), "/api/orders/draft", Map.of(
+                "title", "半成品采购单",
+                "orderType", "PURCHASE",
+                "items", List.of(Map.of("itemName", "服务器", "quantity", 1, "unitPrice", 100))));
+        assertThat(draft.path("data").asLong()).isPositive();
+    }
+
+    @Test
+    void expenseSubmitRequiresCategoryAndDate() throws Exception {
+        Fixture fixture = createFixture();
+
+        MvcResult rejected = mockMvc.perform(post("/api/orders")
+                        .session(fixture.applicant().session())
+                        .header(fixture.applicant().headerName(), fixture.applicant().token())
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(objectMapper.writeValueAsString(Map.of(
+                                "title", "缺费用类别",
+                                "orderType", "EXPENSE_REIMBURSEMENT",
+                                "items", List.of(Map.of("itemName", "打车", "quantity", 1,
+                                        "unitPrice", 35.5))))))
+                .andExpect(status().isBadRequest())
+                .andReturn();
+        assertThat(objectMapper.readTree(
+                        rejected.getResponse().getContentAsString(StandardCharsets.UTF_8))
+                        .path("message").asText())
+                .contains("费用类别");
+    }
+
+    @Test
+    void taxRateOutOfRangeAndUnknownVendorAreRejected() throws Exception {
+        Fixture fixture = createFixture();
+
+        MvcResult badRate = mockMvc.perform(post("/api/orders")
+                        .session(fixture.applicant().session())
+                        .header(fixture.applicant().headerName(), fixture.applicant().token())
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(objectMapper.writeValueAsString(Map.of(
+                                "title", "税率越界",
+                                "orderType", "PURCHASE",
+                                "expectArrivalDate", "2026-12-22",
+                                "items", List.of(Map.of("itemName", "服务器", "quantity", 1,
+                                        "unitPrice", 100, "unit", "台", "taxRate", 1.5))))))
+                .andExpect(status().isBadRequest())
+                .andReturn();
+        assertThat(objectMapper.readTree(
+                        badRate.getResponse().getContentAsString(StandardCharsets.UTF_8))
+                        .path("message").asText())
+                .contains("税率");
+
+        MvcResult badVendor = mockMvc.perform(post("/api/orders")
+                        .session(fixture.applicant().session())
+                        .header(fixture.applicant().headerName(), fixture.applicant().token())
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(objectMapper.writeValueAsString(Map.of(
+                                "title", "不存在的供应商",
+                                "orderType", "PURCHASE",
+                                "expectArrivalDate", "2026-12-22",
+                                "vendorId", 999999,
+                                "items", List.of(Map.of("itemName", "服务器", "quantity", 1,
+                                        "unitPrice", 100, "unit", "台"))))))
+                .andExpect(status().isBadRequest())
+                .andReturn();
+        assertThat(objectMapper.readTree(
+                        badVendor.getResponse().getContentAsString(StandardCharsets.UTF_8))
+                        .path("message").asText())
+                .contains("供应商");
+    }
+
     private void expireDeadline(long orderId) {
         jdbcTemplate.update("update work_effort set deadline_at = ? where order_id = ?",
                 java.time.OffsetDateTime.now().minusHours(1), orderId);
@@ -420,7 +598,10 @@ class OrderFlowTest {
 
     private long createRequest(Fixture fixture) throws Exception {
         JsonNode created = postJson(fixture.applicant(), "/api/orders",
-                Map.of("title", "采购申请", "orderType", "PURCHASE", "items", java.util.List.of(java.util.Map.of("itemName", "采购项", "quantity", 1, "unitPrice", 800))));
+                Map.of("title", "采购申请", "orderType", "PURCHASE",
+                        "expectArrivalDate", "2026-12-28",
+                        "items", java.util.List.of(java.util.Map.of("itemName", "采购项",
+                                "quantity", 1, "unitPrice", 800, "unit", "台"))));
         long id = created.path("data").asLong();
         assertThat(id).isPositive();
         return id;

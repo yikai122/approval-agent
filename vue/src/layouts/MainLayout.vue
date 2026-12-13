@@ -9,43 +9,62 @@ const auth = useAuthStore()
 const route = useRoute()
 const router = useRouter()
 
+interface MenuItem {
+  path: string
+  title: string
+  permission: string
+  /** 对应后端资源树里的菜单路由；为空表示不参与动态菜单过滤 */
+  menu?: string
+}
+
 const menus = computed(() => {
-  const groups = [
+  const groups: Array<{ title: string; icon: unknown; children: MenuItem[] }> = [
     {
       title: '单据中心',
       icon: Document,
       children: [
-        { path: '/orders/purchase', title: '采购申请单', permission: 'order:view' },
-        { path: '/orders/expense', title: '费用报销单', permission: 'order:view' },
+        { path: '/orders/purchase', title: '采购申请单', permission: 'approval:order:view', menu: '/orders' },
+        { path: '/orders/expense', title: '费用报销单', permission: 'approval:order:view', menu: '/orders' },
+        { path: '/orders/all', title: '全部单据', permission: 'approval:order:view', menu: '/orders' },
       ],
     },
     {
       title: '审批中心',
       icon: Tickets,
       children: [
-        { path: '/approvals/todo', title: '待办', permission: 'order:view' },
-        { path: '/approvals/done', title: '已办', permission: 'order:view' },
-        { path: '/approvals/cc', title: '抄送', permission: 'order:view' },
-        { path: '/approvals/initiated', title: '已发起', permission: 'order:view' },
+        { path: '/approvals/todo', title: '待办', permission: 'approval:order:view', menu: '/orders' },
+        { path: '/approvals/done', title: '已办', permission: 'approval:order:view', menu: '/orders' },
+        { path: '/approvals/cc', title: '抄送', permission: 'approval:order:view', menu: '/orders' },
+        { path: '/approvals/initiated', title: '已发起', permission: 'approval:order:view', menu: '/orders' },
       ],
     },
     {
       title: '参考数据',
       icon: Collection,
-      children: [{ path: '/reference', title: '供应商与制度', permission: 'order:view' }],
+      children: [{ path: '/reference', title: '供应商与制度', permission: 'approval:order:view' }],
     },
     {
-      title: '工作流',
+      title: '审批配置',
       icon: Share,
-      children: [{ path: '/workflows', title: '流程定义', permission: 'workflow:list' }],
+      children: [
+        { path: '/workflows', title: '流程管理', permission: 'workflow:list', menu: '/workflows' },
+        { path: '/nodes', title: '节点管理', permission: 'workflow:node:list', menu: '/workflow-nodes' },
+      ],
     },
     {
       title: '系统管理',
       icon: OfficeBuilding,
       children: [
-        { path: '/departments', title: '部门管理', permission: 'system:dept:list' },
-        { path: '/users', title: '用户管理', permission: 'system:user:list' },
-        { path: '/roles', title: '角色管理', permission: 'system:role:list' },
+        { path: '/departments', title: '部门管理', permission: 'system:dept:list', menu: '/system/depts' },
+        { path: '/users', title: '用户管理', permission: 'system:user:list', menu: '/system/users' },
+        { path: '/roles', title: '角色管理', permission: 'system:role:list', menu: '/system/roles' },
+        { path: '/system/posts', title: '岗位管理', permission: 'system:post:list', menu: '/system/posts' },
+        { path: '/system/dicts', title: '字典管理', permission: 'system:dict:list', menu: '/system/dicts' },
+        { path: '/system/configs', title: '参数配置', permission: 'system:config:list', menu: '/system/configs' },
+        { path: '/system/permissions', title: '菜单与权限', permission: 'system:permission:list', menu: '/system/permissions' },
+        { path: '/system/login-logs', title: '登录日志', permission: 'system:loginlog:list', menu: '/system/login-logs' },
+        { path: '/system/sessions', title: '在线会话', permission: 'system:session:list', menu: '/system/sessions' },
+        { path: '/audit', title: '审计日志', permission: 'system:auditlog:list', menu: '/system/audit-logs' },
       ],
     },
   ]
@@ -53,7 +72,9 @@ const menus = computed(() => {
   return groups
     .map((group) => ({
       ...group,
-      children: group.children.filter((item) => auth.hasPerm(item.permission)),
+      children: group.children.filter(
+        (item) => auth.hasPerm(item.permission) && (!item.menu || auth.hasMenu(item.menu)),
+      ),
     }))
     .filter((group) => group.children.length > 0)
 })
@@ -92,7 +113,7 @@ async function handleCommand(command: string) {
       </div>
       <el-menu
         :default-active="route.path"
-        :default-openeds="['单据中心', '审批中心', '参考数据', '工作流', '系统管理']"
+        :default-openeds="['单据中心', '审批中心', '参考数据', '审批配置', '系统管理']"
         router
         class="menu"
         background-color="transparent"

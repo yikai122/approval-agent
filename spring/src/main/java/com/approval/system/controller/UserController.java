@@ -1,6 +1,6 @@
 package com.approval.system.controller;
 
-import com.approval.audit.AuditService;
+import com.approval.audit.Audit;
 import com.approval.common.ApiResponse;
 import com.approval.common.PageResult;
 import com.approval.security.LoginUser;
@@ -9,7 +9,6 @@ import com.approval.system.dto.UserCreateRequest;
 import com.approval.system.dto.UserUpdateRequest;
 import com.approval.system.dto.UserView;
 import com.approval.system.service.UserService;
-import jakarta.servlet.http.HttpServletRequest;
 import jakarta.validation.Valid;
 import lombok.RequiredArgsConstructor;
 import org.springframework.security.access.prepost.PreAuthorize;
@@ -30,7 +29,6 @@ import org.springframework.web.bind.annotation.RestController;
 public class UserController {
 
     private final UserService userService;
-    private final AuditService auditService;
 
     @GetMapping
     @PreAuthorize("hasAuthority('system:user:list')")
@@ -51,58 +49,50 @@ public class UserController {
 
     @PostMapping
     @PreAuthorize("hasAuthority('system:user:create')")
-    public ApiResponse<Long> create(@Valid @RequestBody UserCreateRequest request,
-                                    Authentication authentication,
-                                    HttpServletRequest httpRequest) {
-        Long id = userService.create(request);
-        auditService.record("USER_CREATED", "SUCCESS", actorId(authentication), actorName(authentication),
-                "USER", String.valueOf(id), httpRequest);
-        return ApiResponse.ok(id);
+    @Audit(eventType = "USER_CREATED", module = "用户管理", action = "新增用户",
+            targetType = "USER", targetId = "#result")
+    public ApiResponse<Long> create(@Valid @RequestBody UserCreateRequest request) {
+        return ApiResponse.ok(userService.create(request));
     }
 
     @PutMapping("/{id}")
     @PreAuthorize("hasAuthority('system:user:update')")
+    @Audit(eventType = "USER_UPDATED", module = "用户管理", action = "修改用户",
+            targetType = "USER", targetId = "#id")
     public ApiResponse<Void> update(@PathVariable Long id,
                                     @Valid @RequestBody UserUpdateRequest request,
-                                    Authentication authentication,
-                                    HttpServletRequest httpRequest) {
-        userService.update(id, request);
-        auditService.record("USER_UPDATED", "SUCCESS", actorId(authentication), actorName(authentication),
-                "USER", String.valueOf(id), httpRequest);
+                                    Authentication authentication) {
+        Long actorId = authentication.getPrincipal() instanceof LoginUser user ? user.getId() : null;
+        userService.update(id, request, actorId);
         return ApiResponse.ok();
     }
 
     @PutMapping("/{id}/password")
-    @PreAuthorize("hasAuthority('system:user:update')")
+    @PreAuthorize("hasAuthority('system:user:reset-password')")
+    @Audit(eventType = "USER_PASSWORD_RESET", module = "用户管理", action = "重置密码",
+            targetType = "USER", targetId = "#id")
     public ApiResponse<Void> resetPassword(@PathVariable Long id,
-                                           @Valid @RequestBody PasswordResetRequest request,
-                                           Authentication authentication,
-                                           HttpServletRequest httpRequest) {
+                                           @Valid @RequestBody PasswordResetRequest request) {
         userService.resetPassword(id, request.password());
-        auditService.record("USER_PASSWORD_RESET", "SUCCESS", actorId(authentication),
-                actorName(authentication), "USER", String.valueOf(id), httpRequest);
+        return ApiResponse.ok();
+    }
+
+    @PutMapping("/{id}/unlock")
+    @PreAuthorize("hasAuthority('system:user:unlock')")
+    @Audit(eventType = "USER_UNLOCKED", module = "用户管理", action = "解除登录锁定",
+            targetType = "USER", targetId = "#id")
+    public ApiResponse<Void> unlock(@PathVariable Long id) {
+        userService.unlock(id);
         return ApiResponse.ok();
     }
 
     @DeleteMapping("/{id}")
     @PreAuthorize("hasAuthority('system:user:delete')")
-    public ApiResponse<Void> delete(@PathVariable Long id,
-                                    Authentication authentication,
-                                    HttpServletRequest httpRequest) {
-        userService.delete(id, actorId(authentication));
-        auditService.record("USER_DELETED", "SUCCESS", actorId(authentication), actorName(authentication),
-                "USER", String.valueOf(id), httpRequest);
+    @Audit(eventType = "USER_DELETED", module = "用户管理", action = "删除用户",
+            targetType = "USER", targetId = "#id")
+    public ApiResponse<Void> delete(@PathVariable Long id, Authentication authentication) {
+        Long actorId = authentication.getPrincipal() instanceof LoginUser user ? user.getId() : null;
+        userService.delete(id, actorId);
         return ApiResponse.ok();
-    }
-
-    private Long actorId(Authentication authentication) {
-        return authentication.getPrincipal() instanceof LoginUser user ? user.getId() : null;
-    }
-
-    private String actorName(Authentication authentication) {
-        if (authentication.getPrincipal() instanceof LoginUser user) {
-            return user.getUsername();
-        }
-        return authentication.getName();
     }
 }

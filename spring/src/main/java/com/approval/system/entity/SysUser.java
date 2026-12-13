@@ -22,11 +22,14 @@ public class SysUser extends BaseEntity {
     private String email;
     private String phone;
     private Long deptId;
+    private String employeeNo;
+    private String avatar;
+    private String lastLoginIp;
+    private OffsetDateTime passwordUpdatedTime;
+    private Boolean mustChangePassword;
+    private String description;
     private Integer status;
     private Integer failedAttempts;
     private OffsetDateTime lockedUntil;
-    private Boolean mfaEnabled;
-    private String mfaSecret;
-    private Long mfaLastWindow;
     private OffsetDateTime lastLoginAt;
 }

@@ -17,4 +17,13 @@ public class SysPermission extends BaseEntity {
     private String code;
     private String name;
     private String type;
+    private Long parentId;
+    private String routePath;
+    private String component;
+    private String icon;
+    private Boolean visible;
+    private Integer status;
+    private String module;
+    private String description;
+    private Integer sort;
 }

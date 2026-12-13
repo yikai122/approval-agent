@@ -9,6 +9,10 @@ import com.approval.approval.mapper.WorkEffortNodeMapper;
 import com.approval.approval.mapper.WorkEffortPartyAssignmentMapper;
 import com.approval.approval.mapper.WorkEffortStatusMapper;
 import com.approval.common.BusinessException;
+import com.approval.system.entity.SysUser;
+import com.approval.workflow.entity.WorkflowTransition;
+import com.approval.workflow.mapper.WorkflowTransitionMapper;
+import com.approval.workflow.routing.TransitionRouter;
 import com.approval.workflow.service.WorkflowDefinitionService.ResolvedFlow;
 import com.approval.workflow.service.WorkflowDefinitionService.ResolvedNode;
 import com.baomidou.mybatisplus.core.toolkit.Wrappers;
@@ -52,6 +56,7 @@ public class WorkflowRuntimeService {
     private final WorkEffortNodeMapper nodeMapper;
     private final WorkEffortPartyAssignmentMapper assignmentMapper;
     private final WorkEffortStatusMapper statusMapper;
+    private final WorkflowTransitionMapper transitionMapper;
 
     @Transactional(readOnly = true)
     public WorkEffort find(Long orderId) {
@@ -153,8 +158,11 @@ public class WorkflowRuntimeService {
             if (step == 1) {
                 firstNode = node;
             }
-            assignmentMapper.insert(buildTask(effort.getId(), node.getId(), changeId, nodeDef,
-                    handoffSummary));
+            int index = 0;
+            for (SysUser approver : nodeDef.approvers()) {
+                assignmentMapper.insert(buildTask(effort.getId(), node.getId(), changeId,
+                        approver, handoffSummary));
+            }
             step++;
         }
 
@@ -166,10 +174,22 @@ public class WorkflowRuntimeService {
     }
 
     /**
-     * 同意当前节点：先校验审批是否超时，再完成任务并推进到下一个等待节点。
+     * 同意当前节点：先校验审批是否超时，再完成任务并按流转条件推进。
      */
     @Transactional(noRollbackFor = ApprovalExpiredException.class)
     public Advance approve(WorkEffort effort, Long userId, String comment, OffsetDateTime now) {
+        return approve(effort, userId, comment, java.util.Map.of(), now);
+    }
+
+    /**
+     * 同意当前节点，带条件上下文。
+     *
+     * <p>下一节点由 {@code workflow_transition} 按优先级与条件决定；没有配置流转时
+     * 退回“按顺序取下一个等待节点”，兼容尚未配置流转的定义。
+     */
+    @Transactional(noRollbackFor = ApprovalExpiredException.class)
+    public Advance approve(WorkEffort effort, Long userId, String comment,
+                           java.util.Map<String, Object> conditionContext, OffsetDateTime now) {
         ensureNotExpired(effort, now);
         WorkEffortNode node = currentNode(effort);
         WorkEffortPartyAssignment task = requirePendingTask(node, userId);
@@ -180,7 +200,7 @@ public class WorkflowRuntimeService {
         node.setFinishedAt(now);
         nodeMapper.updateById(node);
 
-        WorkEffortNode next = nextWaitingNode(effort.getId(), node.getId());
+        WorkEffortNode next = nextNode(effort, node, conditionContext);
         if (next != null) {
             next.setState(NODE_RUNNING);
             next.setStartedAt(now);
@@ -351,7 +371,7 @@ public class WorkflowRuntimeService {
     }
 
     private WorkEffortPartyAssignment buildTask(Long effortId, Long nodeId, Long changeId,
-                                                ResolvedNode def, String handoffSummary) {
+                                                SysUser approver, String handoffSummary) {
         WorkEffortPartyAssignment task = new WorkEffortPartyAssignment();
         task.setInstanceId(effortId);
         task.setNodeInstanceId(nodeId);
@@ -359,8 +379,8 @@ public class WorkflowRuntimeService {
         task.setCreationReason("BASELINE_FALLBACK");
         task.setHandoffSummary(handoffSummary);
         task.setRoundNo(1);
-        task.setAssigneeUserId(def.approver().getId());
-        task.setAssigneeName(displayName(def.approver()));
+        task.setAssigneeUserId(approver.getId());
+        task.setAssigneeName(displayName(approver));
         task.setAssigneeSnapshot("{}");
         task.setStatus(TASK_PENDING);
         task.setActionVersion(0);
@@ -380,6 +400,40 @@ public class WorkflowRuntimeService {
             }
             if (node.getId().equals(currentNodeId)) {
                 after = true;
+            }
+        }
+        return null;
+    }
+
+    /**
+     * 按流转条件选下一节点。
+     *
+     * <p>版本下配置了流转时，按优先级取第一条命中的流转，再映射到已创建的节点实例；
+     * 目标为 END 或未预建节点时返回 {@code null}，由调用方按终态处理。
+     * 版本下没有配置流转时退回顺序推进，兼容尚未配置流转的定义。
+     */
+    private WorkEffortNode nextNode(WorkEffort effort, WorkEffortNode current,
+                                    java.util.Map<String, Object> conditionContext) {
+        List<WorkflowTransition> transitions = transitionMapper.findByFrom(
+                effort.getFlowVersionId(), current.getNodeDefinitionId());
+        if (transitions.isEmpty()) {
+            return nextWaitingNode(effort.getId(), current.getId());
+        }
+        WorkflowTransition selected = TransitionRouter.select(transitions, conditionContext)
+                .orElseThrow(() -> new BusinessException(
+                        "没有匹配的流转条件：" + current.getNodeCode()));
+        // 目标是 END 或未预建节点时没有实例，返回 null 交给调用方按终态处理
+        return nodeInstanceOf(effort.getId(), selected.getToNodeId());
+    }
+
+    private WorkEffortNode nodeInstanceOf(Long effortId, Long nodeDefinitionId) {
+        if (nodeDefinitionId == null) {
+            return null;
+        }
+        for (WorkEffortNode node : nodeMapper.findByInstance(effortId)) {
+            if (nodeDefinitionId.equals(node.getNodeDefinitionId())
+                    && NODE_WAITING.equals(node.getState())) {
+                return node;
             }
         }
         return null;

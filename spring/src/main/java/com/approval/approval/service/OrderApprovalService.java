@@ -15,6 +15,8 @@ import com.approval.approval.mapper.OrderHeaderMapper;
 import com.approval.common.BusinessException;
 import com.approval.common.PageResult;
 import com.approval.security.LoginUser;
+import com.approval.system.datascope.DataScope;
+import com.approval.system.datascope.DataScopeService;
 import com.approval.system.entity.SysDepartment;
 import com.approval.system.entity.SysUser;
 import com.approval.system.mapper.SysDepartmentMapper;
@@ -57,6 +59,7 @@ public class OrderApprovalService {
     private final OrderHeaderMapper orderMapper;
     private final SysUserMapper userMapper;
     private final SysDepartmentMapper departmentMapper;
+    private final DataScopeService dataScopeService;
 
     @Transactional
     public Long create(LoginUser applicant, OrderCreateRequest body) {
@@ -67,13 +70,29 @@ public class OrderApprovalService {
         OffsetDateTime now = OffsetDateTime.now();
 
         OrderHeader order = documentService.createSubmitted(user, department, body,
-                chain.size(), chain.get(0).approver().getId(), now);
+                chain.size(), chain.get(0).approvers().get(0).getId(), now);
 
         WorkflowRuntimeService.StartResult started = runtime.start(order.getId(),
                 order.getCurrentChangeId(), flow, "部门主管→管理员两级审批", now);
         runtime.recordAction(started.effort(), started.firstNode(), null, "USER", user.getId(),
                 "SUBMIT", null, null, OrderDocumentService.STATUS_PENDING);
         return order.getId();
+    }
+
+    /**
+     * 全部单据查询：按当前用户的数据范围过滤。
+     *
+     * <p>“我的单据 / 待办 / 已办”不套数据范围，它们已按申请人或任务归属过滤。
+     */
+    public PageResult<OrderHeaderView> pageAll(LoginUser user, long pageNo, long pageSize,
+                                               String status, String orderType) {
+        DataScope scope = dataScopeService.resolve(user);
+        LambdaQueryWrapper<OrderHeader> wrapper = Wrappers.lambdaQuery(OrderHeader.class)
+                .eq(StringUtils.hasText(status), OrderHeader::getStatus, status)
+                .eq(StringUtils.hasText(orderType), OrderHeader::getOrderType, orderType)
+                .orderByDesc(OrderHeader::getId);
+        applyScope(wrapper, scope);
+        return page(wrapper, pageNo, pageSize, user.getId());
     }
 
     public PageResult<OrderHeaderView> pageMine(Long applicantId, long pageNo, long pageSize,
@@ -116,7 +135,7 @@ public class OrderApprovalService {
         OrderHeader order = documentService.require(id);
         WorkEffort effort = runtime.find(id);
         List<WorkEffortNode> nodes = runtime.nodes(effort == null ? null : effort.getId());
-        assertVisible(order, nodes, user);
+        assertVisible(order, nodes, user, dataScopeService.resolve(user));
 
         OrderHeaderChange change = documentService.currentChange(order);
         List<OrderItem> items = documentService.items(change == null ? null : change.getId());
@@ -131,7 +150,7 @@ public class OrderApprovalService {
 
         WorkflowRuntimeService.Advance advance;
         try {
-            advance = runtime.approve(effort, user.getId(), comment, now);
+            advance = runtime.approve(effort, user.getId(), comment, conditionContext(order), now);
         } catch (ApprovalExpiredException expired) {
             // 超时终止：单据状态按文档保持原值，只清掉当前审批人，避免死单留在待办
             documentService.clearCurrentApprover(order.getId());
@@ -236,6 +255,9 @@ public class OrderApprovalService {
         if (change == null) {
             throw new BusinessException("单据缺少内容");
         }
+        // 暂存允许半成品，提交时才按单据类型卡必填集合
+        documentService.validateForSubmit(order.getOrderType(), change,
+                documentService.items(change.getId()));
 
         ResolvedFlow flow = workflowService.resolve(order.getOrderType(), user);
         List<WorkflowDefinitionService.ResolvedNode> chain = flow.nodes();
@@ -243,7 +265,7 @@ public class OrderApprovalService {
 
         WorkflowRuntimeService.StartResult started =
                 runtime.start(order.getId(), change.getId(), flow, "提交单据", now);
-        documentService.markSubmitted(order, chain.size(), chain.get(0).approver().getId(), now);
+        documentService.markSubmitted(order, chain.size(), chain.get(0).approvers().get(0).getId(), now);
 
         runtime.recordAction(started.effort(), started.firstNode(), null, "USER", user.getId(),
                 "SUBMIT", null, OrderDocumentService.STATUS_DRAFT,
@@ -262,6 +284,24 @@ public class OrderApprovalService {
         }
         runtime.purgeByOrderId(id);
         documentService.delete(id);
+    }
+
+    /**
+     * 流转条件上下文：只放条件表达式白名单内的字段。
+     */
+    private Map<String, Object> conditionContext(OrderHeader order) {
+        Map<String, Object> context = new HashMap<>();
+        context.put("order_type", order.getOrderType());
+        context.put("applicant_id", order.getApplicantId());
+        context.put("dept_id", order.getDeptId());
+        OrderHeaderChange change = documentService.currentChange(order);
+        if (change != null) {
+            context.put("total_amount", change.getTotalAmount());
+            context.put("currency", change.getCurrency());
+            context.put("has_invoice", change.getInvoiceNo() != null && !change.getInvoiceNo().isBlank());
+            context.put("item_count", documentService.items(change.getId()).size());
+        }
+        return context;
     }
 
     private PageResult<OrderHeaderView> page(LambdaQueryWrapper<OrderHeader> wrapper, long pageNo,
@@ -288,14 +328,42 @@ public class OrderApprovalService {
         return user.getDeptId() == null ? null : departmentMapper.selectById(user.getDeptId());
     }
 
-    private void assertVisible(OrderHeader order, List<WorkEffortNode> nodes, LoginUser user) {
+    private void assertVisible(OrderHeader order, List<WorkEffortNode> nodes, LoginUser user,
+                               DataScope scope) {
         boolean applicant = order.getApplicantId().equals(user.getId());
         boolean approver = nodes.stream()
                 .flatMap(node -> runtime.assignmentsOfNode(node.getId()).stream())
                 .anyMatch(assignment -> assignment.getAssigneeUserId().equals(user.getId()));
         boolean admin = user.getRoles().contains("ADMIN");
-        if (!applicant && !approver && !admin) {
+        boolean inScope = scope.canView(order.getApplicantId(), order.getDeptId());
+        if (!applicant && !approver && !admin && !inScope) {
             throw BusinessException.forbidden("无权查看该审批单");
+        }
+    }
+
+    /**
+     * 把数据范围翻译成查询条件；CUSTOM 为空按 SELF 处理，避免放大范围。
+     */
+    private void applyScope(LambdaQueryWrapper<OrderHeader> wrapper, DataScope scope) {
+        switch (scope.type()) {
+            case ALL -> {
+                // 不限制
+            }
+            case SELF -> wrapper.eq(OrderHeader::getApplicantId, scope.userId());
+            case DEPT -> {
+                if (scope.deptId() == null) {
+                    wrapper.eq(OrderHeader::getApplicantId, scope.userId());
+                } else {
+                    wrapper.eq(OrderHeader::getDeptId, scope.deptId());
+                }
+            }
+            case DEPT_AND_CHILD, CUSTOM -> {
+                if (scope.deptIds().isEmpty()) {
+                    wrapper.eq(OrderHeader::getApplicantId, scope.userId());
+                } else {
+                    wrapper.in(OrderHeader::getDeptId, scope.deptIds());
+                }
+            }
         }
     }
 
@@ -331,7 +399,10 @@ public class OrderApprovalService {
 
         List<OrderItemView> itemViews = items.stream()
                 .map(item -> new OrderItemView(item.getSeqNo(), item.getItemName(),
-                        item.getDescription(), item.getQuantity(), item.getUnitPrice(), item.getAmount()))
+                        item.getDescription(), item.getQuantity(), item.getUnitPrice(), item.getAmount(),
+                        item.getUnit(), item.getSpec(), item.getCategoryCode(), item.getMaterialCode(),
+                        item.getTaxRate(), item.getAmountExTax(), item.getTaxAmount(),
+                        item.getDiscountAmount(), item.getAssetFlag(), item.getExpenseDate()))
                 .toList();
 
         String currentApproverName = taskViews.stream()
@@ -353,6 +424,8 @@ public class OrderApprovalService {
                 order.getOrderType(),
                 change == null ? null : change.getReason(),
                 change == null ? null : change.getTotalAmount(),
+                change == null ? null : change.getAmountExTax(),
+                change == null ? null : change.getTaxAmount(),
                 order.getStatus(),
                 order.getDocumentStatus(),
                 order.getApplicantId(),
@@ -367,8 +440,43 @@ public class OrderApprovalService {
                 order.getFinishedAt(),
                 canApprove,
                 canWithdraw,
+                change == null ? null : change.getInvoiceNo(),
+                change == null ? null : change.getInvoiceDate(),
+                change == null ? null : change.getBudgetId(),
+                change == null ? null : change.getCostCenter(),
+                change == null ? null : change.getProjectCode(),
+                change == null ? null : change.getPaymentMethod(),
+                change == null ? null : change.getUrgency(),
+                change == null ? null : change.getAttachmentCount(),
+                change == null ? null : change.getRelatedOrderNo(),
+                change == null ? null : change.getVendorId(),
+                change == null ? null : change.getVendorName(),
+                change == null ? null : change.getPurchaseMode(),
+                change == null ? null : change.getExpectArrivalDate(),
+                change == null ? null : change.getContractNo(),
+                change == null ? null : change.getPaymentTerms(),
+                change == null ? null : change.getExpenseCategory(),
+                change == null ? null : change.getExpenseDate(),
+                change == null ? null : change.getPayeeName(),
+                change == null ? null : maskAccount(change.getPayeeAccount()),
+                change == null ? null : change.getReimbursementType(),
+                change == null ? null : change.getLoanOffsetAmount(),
                 itemViews,
                 taskViews);
+    }
+
+    /**
+     * 收款账号只对外返回后 4 位：完整账号是 PII，接口与日志都不应出现。
+     */
+    private String maskAccount(String account) {
+        if (!StringUtils.hasText(account)) {
+            return null;
+        }
+        String trimmed = account.trim();
+        if (trimmed.length() <= 4) {
+            return "****";
+        }
+        return "****" + trimmed.substring(trimmed.length() - 4);
     }
 
     private String taskStatus(WorkEffortNode node, WorkEffortPartyAssignment assignment) {

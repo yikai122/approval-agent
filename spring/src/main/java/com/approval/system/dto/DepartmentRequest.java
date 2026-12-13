@@ -1,5 +1,6 @@
 package com.approval.system.dto;
 
+import jakarta.validation.constraints.Email;
 import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.Pattern;
 import jakarta.validation.constraints.Size;
@@ -15,6 +16,17 @@ public record DepartmentRequest(
         String name,
 
         Long managerId,
+
+        Long parentId,
+
+        Integer status,
+
+        @Pattern(regexp = "^$|^[0-9+\\-]{6,32}$", message = "部门电话格式不正确")
+        String phone,
+
+        @Email(message = "部门邮箱格式不正确")
+        @Size(max = 128, message = "部门邮箱过长")
+        String email,
 
         @Size(max = 255, message = "备注过长")
         String description,

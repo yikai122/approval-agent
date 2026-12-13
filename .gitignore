@@ -2,6 +2,7 @@
 spring/target/
 spring/logs/
 *.log
+initial-admin-password.txt
 
 # Node / Vite
 vue/node_modules/

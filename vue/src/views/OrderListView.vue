@@ -5,6 +5,7 @@ import { ElMessage, ElMessageBox } from 'element-plus'
 import { Plus, Search } from '@element-plus/icons-vue'
 import {
   deleteOrder,
+  fetchAllOrders,
   fetchDoneOrders,
   fetchInitiatedOrders,
   fetchOrders,
@@ -17,7 +18,7 @@ import { useViewportWidth } from '@/composables/useViewportWidth'
 import type { OrderHeaderView } from '@/types'
 
 const props = withDefaults(
-  defineProps<{ mode?: 'documents' | 'todo' | 'done' | 'initiated' | 'cc'; orderType?: string }>(),
+  defineProps<{ mode?: 'documents' | 'todo' | 'done' | 'initiated' | 'cc' | 'all'; orderType?: string }>(),
   { mode: 'documents' },
 )
 
@@ -99,11 +100,17 @@ async function load() {
               status: status.value || undefined,
               orderType: props.orderType,
             })
-          : await fetchOrders({
-              ...params,
-              status: status.value || undefined,
-              orderType: props.orderType,
-            })
+          : props.mode === 'all'
+            ? await fetchAllOrders({
+                ...params,
+                status: status.value || undefined,
+                orderType: props.orderType,
+              })
+            : await fetchOrders({
+                ...params,
+                status: status.value || undefined,
+                orderType: props.orderType,
+              })
     rows.value = result.records
     total.value = result.total
   } catch (error) {
@@ -223,7 +230,7 @@ watch(
   <div class="page-card">
     <div class="table-toolbar">
       <el-select
-        v-if="isDocuments || mode === 'initiated'"
+        v-if="isDocuments || mode === 'initiated' || mode === 'all'"
         v-model="status"
         placeholder="全部状态"
         clearable
@@ -239,7 +246,7 @@ watch(
       <el-button :icon="Search" @click="search">刷新</el-button>
       <div class="spacer" />
       <template v-if="isDocuments">
-        <el-button v-if="auth.hasPerm('order:create')" type="primary" :icon="Plus" @click="openCreate">
+        <el-button v-if="auth.hasPerm('approval:order:create')" type="primary" :icon="Plus" @click="openCreate">
           新增
         </el-button>
         <el-button :disabled="!canSubmit" @click="submitSelected">提交</el-button>
@@ -254,7 +261,7 @@ watch(
         <el-table-column v-if="isDocuments" type="selection" width="44" />
         <el-table-column prop="orderNo" label="单号" min-width="205" />
         <el-table-column prop="title" label="标题" min-width="180" />
-        <el-table-column v-if="isTodo || mode === 'done'" prop="applicantName" label="申请人" min-width="110" />
+        <el-table-column v-if="isTodo || mode === 'done' || mode === 'all'" prop="applicantName" label="申请人" min-width="110" />
         <el-table-column v-if="showExtra" prop="deptName" label="部门" min-width="110">
           <template #default="{ row }">{{ row.deptName || '-' }}</template>
         </el-table-column>

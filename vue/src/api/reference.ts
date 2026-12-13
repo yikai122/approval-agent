@@ -17,6 +17,11 @@ export function fetchBudget(deptId: number, periodCode: string) {
   })
 }
 
+/** 预算下拉列表：两个过滤条件都可空。 */
+export function fetchBudgets(params: { deptId?: number; periodCode?: string } = {}) {
+  return request<RefBudgetView[]>({ url: '/reference/budget-list', method: 'get', params })
+}
+
 export function fetchPolicies(policyCode?: string) {
   return request<RefPolicyView[]>({
     url: '/reference/policies',

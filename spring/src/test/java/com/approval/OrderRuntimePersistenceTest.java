@@ -25,6 +25,7 @@ import org.springframework.test.context.TestPropertySource;
 
 import java.math.BigDecimal;
 import java.math.RoundingMode;
+import java.time.LocalDate;
 import java.time.OffsetDateTime;
 import java.util.ArrayList;
 import java.util.List;
@@ -337,9 +338,9 @@ class OrderRuntimePersistenceTest {
         OrderHeader order = submittedOrder();
         ResolvedFlow flow = new ResolvedFlow(processId, "PURCHASE_DEFAULT", versionNo, "{}", List.of(
                 new ResolvedNode("DEPT_MANAGER", "部门主管", managerActivityId,
-                        user(21L, "manager", "主管")),
+                        List.of(user(21L, "manager", "主管"))),
                 new ResolvedNode("ADMIN", "系统管理员", adminActivityId,
-                        user(31L, "admin", null))));
+                        List.of(user(31L, "admin", null)))));
         WorkflowRuntimeService.StartResult started = runtime.start(
                 order.getId(), order.getCurrentChangeId(), flow, "部门主管→管理员两级审批", NOW);
 
@@ -932,18 +933,23 @@ class OrderRuntimePersistenceTest {
 
     private WorkflowRuntimeService.StartResult startTwoNodeFlow(OrderHeader order, OffsetDateTime now) {
         ResolvedFlow flow = new ResolvedFlow(77L, "PURCHASE_DEFAULT", 1, "{}", List.of(
-                new ResolvedNode("DEPT_MANAGER", "部门主管", 101L, user(21L, "manager", "主管")),
-                new ResolvedNode("ADMIN", "系统管理员", 102L, user(31L, "admin", null))));
+                new ResolvedNode("DEPT_MANAGER", "部门主管", 101L, List.of(user(21L, "manager", "主管"))),
+                new ResolvedNode("ADMIN", "系统管理员", 102L, List.of(user(31L, "admin", null)))));
         return runtime.start(order.getId(), order.getCurrentChangeId(), flow,
                 "部门主管→管理员两级审批", now);
     }
 
     private static OrderCreateRequest body(String title, String orderType, OrderItemRequest... items) {
-        return new OrderCreateRequest(title, orderType, "机房扩容", "FP20261213001", List.of(items));
+        // V17 起：采购单提交要求期望到货日期，明细要求计量单位；这里统一给默认值
+        return new OrderCreateRequest(title, orderType, "机房扩容", "FP20261213001", null,
+                null, null, null, null, null, null, null, null,
+                LocalDate.of(2026, 12, 31), null, null, null, null, null, null, null, null, null,
+                List.of(items));
     }
 
     private static OrderItemRequest item(String name, String quantity, String unitPrice) {
-        return new OrderItemRequest(name, null, new BigDecimal(quantity), new BigDecimal(unitPrice));
+        return new OrderItemRequest(name, null, new BigDecimal(quantity), new BigDecimal(unitPrice),
+                "台", null, null, null, null, null, null, null);
     }
 
     private static SysUser applicant() {

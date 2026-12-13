@@ -103,7 +103,7 @@ class AuthFlowTest {
                         .contentType(MediaType.APPLICATION_JSON)
                         .content(loginBody(PASSWORD)))
                 .andExpect(status().isOk())
-                .andExpect(jsonPath("$.data.mfaRequired").value(false))
+                .andExpect(jsonPath("$.data.passwordChangeRequired").value(false))
                 .andExpect(jsonPath("$.data.user.username").value(USERNAME))
                 .andExpect(jsonPath("$.data.user.roles[0]").value("ADMIN"));
 

@@ -104,7 +104,7 @@ sudo chown -R www-data:www-data /var/www/approval-ui
 
 ```bash
 sudo cp deploy/systemd/approval.env.example /etc/approval/approval.env
-sudo nano /etc/approval/approval.env     # 填数据库密码、CORS 域名、MFA 密钥
+sudo nano /etc/approval/approval.env     # 填数据库密码、CORS 域名
 sudo chmod 600 /etc/approval/approval.env
 sudo chown root:root /etc/approval/approval.env
 ```
@@ -121,7 +121,7 @@ sudo systemctl status approval-server
 sudo tail -f /var/log/approval/server.log
 ```
 
-首次启动会打印随机管理员密码，登录后立即修改并绑定 TOTP。
+首次启动会打印随机管理员密码，登录后立即修改。
 
 ## 4.1 Agent 服务 systemd
 
@@ -223,3 +223,22 @@ curl -sI https://api.example.com/api/auth/csrf | grep -i set-cookie
 - 开发者工具里 `document.cookie` 读不到会话
 - 普通用户访问用户管理接口返回 403
 - 连续输错 5 次密码后账号被锁定 15 分钟
+
+## 9. 演示环境重置
+
+适用：开发库或演示库需要回到干净状态（角色、权限、部门、节点库、内置流程全部按最新迁移重建）。
+
+```bash
+cd deploy
+psql -h <host> -p 5432 -U approval_owner -d approval_dev -f reset-demo-data.sql
+sudo systemctl restart approval-server
+```
+
+要点：
+
+- 脚本会 `drop schema public cascade`，**生产库禁止执行**；执行前先 `pg_dump` 备份。
+- 只删数据不行：角色、权限、部门、节点库、内置流程都是 Flyway 种子，迁移只执行一次；必须连 `flyway_schema_history` 一起清掉，让 Flyway 从 V1 重跑。
+- 重启后 Flyway 会执行到最新版本（当前 V23），脚本末尾附了逐项验证 SQL。
+- 重建后系统只有 `admin` 一个账号；**提交审批前必须先在页面创建部门主管与 `FINANCE` 角色用户**，否则审批人解析会按 fail-fast 阻断。
+- 管理员建完用户后，记得把部门的 `manager_id` 指向该部门主管，否则 `DEPT` 规则同样解析不到人。
+

@@ -7,8 +7,13 @@ public record RoleView(
         Long id,
         String code,
         String name,
+        Integer status,
+        Integer sort,
+        boolean builtIn,
+        String dataScope,
         String description,
         long userCount,
+        List<Long> deptIds,
         List<Long> permissionIds,
         OffsetDateTime createdAt
 ) {

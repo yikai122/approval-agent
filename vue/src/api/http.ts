@@ -94,3 +94,9 @@ export async function ensureCsrf(): Promise<void> {
     await loadCsrf()
   }
 }
+
+/** 下载只读导出文件（审计/登录日志 CSV）。 */
+export async function download(path: string, params: Record<string, unknown> = {}): Promise<Blob> {
+  const response = await instance.get(path, { params, responseType: 'blob' })
+  return response.data as Blob
+}

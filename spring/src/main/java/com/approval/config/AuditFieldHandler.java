@@ -38,8 +38,10 @@ public class AuditFieldHandler implements MetaObjectHandler {
         if (!(metaObject.getOriginalObject() instanceof BaseEntity)) {
             return;
         }
-        strictUpdateFill(metaObject, "updatedTime", OffsetDateTime.class, OffsetDateTime.now());
-        strictUpdateFill(metaObject, "updatedId", Long.class, currentUserId());
+        // strictUpdateFill 只在字段为 null 时写入；更新时实体通常已带旧值，
+        // 因此这里强制覆盖，保证 updated_time / updated_id 真实反映最后一次修改。
+        setFieldValByName("updatedTime", OffsetDateTime.now(), metaObject);
+        setFieldValByName("updatedId", currentUserId(), metaObject);
     }
 
     private Long currentUserId() {

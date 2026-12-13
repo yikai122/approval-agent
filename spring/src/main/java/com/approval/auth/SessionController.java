@@ -27,6 +27,7 @@ import java.util.Optional;
 public class SessionController {
 
     private final SessionMetaRegistry metaRegistry;
+    private final SessionRecordService sessionRecordService;
     private final AuditService auditService;
 
     @GetMapping
@@ -53,6 +54,7 @@ public class SessionController {
         }
         SessionMeta meta = target.get();
         boolean kicked = metaRegistry.expire(meta.sessionId());
+        sessionRecordService.revokeByUuid(meta.id(), user.getId());
         auditService.record("SESSION_KICKED", kicked ? "SUCCESS" : "SKIPPED", user.getId(), user.getUsername(),
                 "SESSION", meta.id(), request);
         return ApiResponse.ok();

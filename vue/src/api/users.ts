@@ -32,3 +32,7 @@ export function resetUserPassword(id: number, password: string) {
     data: { password },
   })
 }
+
+export function unlockUser(id: number) {
+  return request<void>({ url: `/system/users/${id}/unlock`, method: 'put' })
+}

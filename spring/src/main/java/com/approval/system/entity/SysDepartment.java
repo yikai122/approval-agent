@@ -18,6 +18,12 @@ public class SysDepartment extends BaseEntity {
     private String code;
     private String name;
     private Long managerId;
+    private Long parentId;
+    private String ancestors;
+    private Integer level;
+    private String phone;
+    private String email;
+    private Integer status;
     private String description;
 
     @TableField("\"order\"")

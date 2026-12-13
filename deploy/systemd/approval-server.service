@@ -10,7 +10,7 @@ User=fastbee
 Group=fastbee
 WorkingDirectory=/opt/approval
 
-# 数据库密码、MFA 密钥等只放在这里，权限 600
+# 数据库密码、CORS 域名等只放在这里，权限 600
 EnvironmentFile=/etc/approval/approval.env
 Environment=SPRING_PROFILES_ACTIVE=prod
 # 验证码用 Java2D 渲染，给 fontconfig 一个可写的缓存目录（服务对 /tmp 私有）

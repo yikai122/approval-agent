@@ -20,12 +20,11 @@ public class LoginUser implements UserDetails, Serializable {
     private final String nickname;
     private final boolean enabled;
     private final boolean accountNonLocked;
-    private final boolean mfaEnabled;
     private final List<String> roles;
     private final List<String> permissions;
 
     public LoginUser(Long id, String username, String password, String nickname,
-                     boolean enabled, boolean accountNonLocked, boolean mfaEnabled,
+                     boolean enabled, boolean accountNonLocked,
                      List<String> roles, List<String> permissions) {
         this.id = id;
         this.username = username;
@@ -33,9 +32,10 @@ public class LoginUser implements UserDetails, Serializable {
         this.nickname = nickname;
         this.enabled = enabled;
         this.accountNonLocked = accountNonLocked;
-        this.mfaEnabled = mfaEnabled;
-        this.roles = roles == null ? List.of() : List.copyOf(roles);
-        this.permissions = permissions == null ? List.of() : List.copyOf(permissions);
+        this.roles = roles == null ? List.of() : roles.stream().filter(Objects::nonNull).toList();
+        this.permissions = permissions == null
+                ? List.of()
+                : permissions.stream().filter(Objects::nonNull).toList();
     }
 
     @Override

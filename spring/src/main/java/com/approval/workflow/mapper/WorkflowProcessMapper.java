@@ -18,4 +18,7 @@ public interface WorkflowProcessMapper extends BaseMapper<WorkflowProcess> {
              limit 1
             """)
     WorkflowProcess findPublished(@Param("flowId") Long flowId);
+
+    @Select("select coalesce(max(version_no), 0) from workflow_process where flow_id = #{flowId}")
+    int maxVersionNo(@Param("flowId") Long flowId);
 }

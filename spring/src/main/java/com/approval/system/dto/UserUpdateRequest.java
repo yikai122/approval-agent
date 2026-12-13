@@ -17,10 +17,21 @@ public record UserUpdateRequest(
         @Pattern(regexp = "^$|^[0-9+\\-]{6,32}$", message = "手机号格式不正确")
         String phone,
 
+        @Size(max = 64, message = "工号过长")
+        String employeeNo,
+
+        @Size(max = 512, message = "头像地址过长")
+        String avatar,
+
+        @Size(max = 255, message = "备注过长")
+        String description,
+
         Long departmentId,
 
         Integer status,
 
-        List<Long> roleIds
+        List<Long> roleIds,
+
+        List<Long> postIds
 ) {
 }

@@ -49,6 +49,16 @@ public class ReferenceQueryService {
         return budget == null ? null : toBudget(budget);
     }
 
+    /**
+     * 预算列表：供单据表单选择预算归属，两个过滤条件都可空。
+     */
+    public List<ReferenceViews.Budget> listBudgets(Long deptId, String periodCode) {
+        String period = (periodCode == null || periodCode.isBlank()) ? null : periodCode.trim();
+        return budgetMapper.listActive(deptId, period, MAX_LIMIT).stream()
+                .map(this::toBudget)
+                .toList();
+    }
+
     public List<ReferenceViews.Policy> listPolicies(String policyCode) {
         return policyMapper.listByCode(policyCode, LocalDate.now(), MAX_LIMIT).stream()
                 .map(this::toPolicy)

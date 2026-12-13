@@ -18,8 +18,9 @@ import com.approval.system.entity.SysPermission;
 import com.approval.system.entity.SysRole;
 import com.approval.system.entity.SysUser;
 import com.approval.workflow.entity.WorkflowActivity;
+import com.approval.workflow.entity.WorkflowNode;
+import com.approval.workflow.entity.WorkflowNodeParticipant;
 import com.approval.workflow.entity.WorkflowPackage;
-import com.approval.workflow.entity.WorkflowParticipant;
 import com.approval.workflow.entity.WorkflowProcess;
 import com.approval.workflow.entity.WorkflowTransition;
 import com.baomidou.mybatisplus.annotation.TableField;
@@ -64,12 +65,15 @@ import static org.assertj.core.api.Assertions.assertThat;
 @ActiveProfiles("test")
 @TestPropertySource(properties = {
         // 独立内存库：避免与其他测试上下文共用 approval 库时重复执行 schema.sql
-        "spring.datasource.url=jdbc:h2:mem:approval_schema;MODE=PostgreSQL;DATABASE_TO_LOWER=TRUE;DB_CLOSE_DELAY=-1"
+        "spring.datasource.url=jdbc:h2:mem:approval_schema;MODE=PostgreSQL;DATABASE_TO_LOWER=TRUE;DB_CLOSE_DELAY=-1",
+        // 本用例只解析迁移文本，不执行迁移：H2 不支持 timestamptz / 部分索引
+        "spring.flyway.enabled=false"
 })
 class SchemaConformanceTest {
 
     private static final Pattern CREATE = Pattern.compile("(?i)create\\s+table\\s+([a-z_][a-z0-9_]*)");
-    private static final Pattern DROP = Pattern.compile("(?i)drop\\s+table\\s+([a-z_][a-z0-9_]*)");
+    private static final Pattern DROP = Pattern.compile(
+            "(?i)drop\\s+table\\s+(?:if\\s+exists\\s+)?([a-z_][a-z0-9_]*)");
     private static final Pattern RENAME = Pattern.compile(
             "(?i)alter\\s+table\\s+([a-z_][a-z0-9_]*)\\s+rename\\s+to\\s+([a-z_][a-z0-9_]*)");
     private static final Pattern PAIR = Pattern.compile("\\['([a-z_][a-z0-9_]*)',\\s*'([a-z_][a-z0-9_]*)'\\]");
@@ -81,12 +85,17 @@ class SchemaConformanceTest {
         ENTITIES.put("sys_dept", SysDepartment.class);
         ENTITIES.put("sys_role", SysRole.class);
         ENTITIES.put("sys_permission", SysPermission.class);
+        ENTITIES.put("sys_dict_type", com.approval.system.entity.SysDictType.class);
+        ENTITIES.put("sys_dict_data", com.approval.system.entity.SysDictData.class);
+        ENTITIES.put("sys_config", com.approval.system.entity.SysConfig.class);
+        ENTITIES.put("sys_post", com.approval.system.entity.SysPost.class);
         ENTITIES.put("sys_audit_log", SysAuditLog.class);
         ENTITIES.put("workflow_package", WorkflowPackage.class);
         ENTITIES.put("workflow_process", WorkflowProcess.class);
         ENTITIES.put("workflow_activity", WorkflowActivity.class);
         ENTITIES.put("workflow_transition", WorkflowTransition.class);
-        ENTITIES.put("workflow_participant", WorkflowParticipant.class);
+        ENTITIES.put("workflow_node", WorkflowNode.class);
+        ENTITIES.put("workflow_node_participant", WorkflowNodeParticipant.class);
         ENTITIES.put("order_header", OrderHeader.class);
         ENTITIES.put("order_header_change", OrderHeaderChange.class);
         ENTITIES.put("order_item", OrderItem.class);
@@ -108,14 +117,16 @@ class SchemaConformanceTest {
         Set<String> expected = tablesFromMigrations();
         Set<String> actual = actualTables();
 
-        // V1–V16 共建 26 张、删除 1 张（approval_step），最终 25 张
-        assertThat(expected).hasSize(25);
+        // V1–V16 共建 26 张、删除 1 张（approval_step），最终 25 张；V19 新增节点库 2 张；V21 删除 workflow_participant，
+        // V26 新增字典/参数/岗位 5 张，V27 新增 sys_role_dept，V28 新增 4 张；V30 删除 MFA 恢复码表，共 35 张
+        assertThat(expected).hasSize(35);
         assertThat(expected).contains(
                 "approval_ref_vendor", "approval_ref_invoice",
                 "approval_ref_budget", "approval_ref_policy",
                 "approval_job", "approval_agent_node_round",
+                "workflow_node", "workflow_node_participant",
                 "order_header_change", "work_effort_status");
-        assertThat(expected).doesNotContain("approval_step", "sys_department");
+        assertThat(expected).doesNotContain("workflow_participant", "approval_step", "sys_department");
         assertThat(actual).containsAll(expected);
     }
 

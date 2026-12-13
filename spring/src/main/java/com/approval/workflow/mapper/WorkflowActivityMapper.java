@@ -18,4 +18,11 @@ public interface WorkflowActivityMapper extends BaseMapper<WorkflowActivity> {
              order by "order", id
             """)
     List<WorkflowActivity> findByVersion(@Param("versionId") Long versionId);
+
+    @Select("""
+            select count(*) from workflow_activity
+             where node_id = #{nodeId}
+               and is_deleted = false
+            """)
+    int countByNodeId(@Param("nodeId") Long nodeId);
 }

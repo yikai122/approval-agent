@@ -12,37 +12,45 @@ import com.approval.workflow.dto.WorkflowDetailView;
 import com.approval.workflow.dto.WorkflowNodeView;
 import com.approval.workflow.dto.WorkflowSummaryView;
 import com.approval.workflow.entity.WorkflowActivity;
+import com.approval.workflow.entity.WorkflowNode;
+import com.approval.workflow.entity.WorkflowNodeParticipant;
 import com.approval.workflow.entity.WorkflowPackage;
-import com.approval.workflow.entity.WorkflowParticipant;
 import com.approval.workflow.entity.WorkflowProcess;
-import com.approval.workflow.entity.WorkflowTransition;
 import com.approval.workflow.mapper.WorkflowActivityMapper;
+import com.approval.workflow.mapper.WorkflowNodeMapper;
+import com.approval.workflow.mapper.WorkflowNodeParticipantMapper;
 import com.approval.workflow.mapper.WorkflowPackageMapper;
-import com.approval.workflow.mapper.WorkflowParticipantMapper;
 import com.approval.workflow.mapper.WorkflowProcessMapper;
 import com.approval.workflow.mapper.WorkflowTransitionMapper;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
-import org.springframework.util.StringUtils;
 
 import java.util.ArrayList;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
-import java.util.function.Function;
 import java.util.stream.Collectors;
 
+/**
+ * 流程定义层：流程模板、版本、节点与审批人解析。
+ *
+ * <p>节点从节点库引用：{@code workflow_activity.node_id → workflow_node}；
+ * 人工节点的办理人来自 {@code workflow_node_participant}，解析结果按人展开，
+ * 每个用户生成一条独立任务（或签）。
+ */
 @Service
 @RequiredArgsConstructor
 public class WorkflowDefinitionService {
 
-    private static final String NODE_MANUAL = "MANUAL_APPROVAL";
+    private static final String NODE_LIBRARY = "NODE";
 
     private final WorkflowPackageMapper packageMapper;
     private final WorkflowProcessMapper processMapper;
     private final WorkflowActivityMapper activityMapper;
     private final WorkflowTransitionMapper transitionMapper;
-    private final WorkflowParticipantMapper participantMapper;
+    private final WorkflowNodeMapper nodeMapper;
+    private final WorkflowNodeParticipantMapper nodeParticipantMapper;
     private final SysUserMapper userMapper;
     private final SysRoleMapper roleMapper;
     private final SysDepartmentMapper departmentMapper;
@@ -73,9 +81,7 @@ public class WorkflowDefinitionService {
                 .collect(Collectors.toMap(WorkflowActivity::getId, WorkflowActivity::getNodeCode));
 
         List<WorkflowNodeView> nodes = activities.stream().map(activity -> {
-            List<WorkflowAssigneeView> assignees = participantMapper.findByNode(activity.getId()).stream()
-                    .map(this::toAssigneeView)
-                    .toList();
+            List<WorkflowAssigneeView> assignees = assigneesOf(activity);
             return new WorkflowNodeView(activity.getNodeCode(), activity.getNodeType(),
                     activity.getName(), activity.getOrder(), assignees);
         }).toList();
@@ -97,18 +103,21 @@ public class WorkflowDefinitionService {
                 nodes, transitions);
     }
 
-    @Transactional
-    public void disable(Long id) {
-        WorkflowPackage pkg = packageMapper.selectById(id);
-        if (pkg == null) {
-            throw BusinessException.notFound("流程定义不存在");
+    private List<WorkflowAssigneeView> assigneesOf(WorkflowActivity activity) {
+        if (!NODE_LIBRARY.equals(activity.getNodeType()) || activity.getNodeId() == null) {
+            return List.of();
         }
-        pkg.setStatus(1);
-        packageMapper.updateById(pkg);
+        WorkflowNode node = nodeMapper.selectById(activity.getNodeId());
+        if (node == null) {
+            return List.of();
+        }
+        return nodeParticipantMapper.findByNode(node.getId()).stream()
+                .map(this::toAssigneeView)
+                .toList();
     }
 
     /**
-     * 按单据类型解析当前发布的流程版本与审批节点。
+     * 按单据类型解析当前发布的版本与人工审批链。
      */
     public ResolvedFlow resolve(String orderType, SysUser applicant) {
         WorkflowPackage pkg = packageMapper.findActiveByOrderType(orderType);
@@ -123,15 +132,25 @@ public class WorkflowDefinitionService {
 
         List<ResolvedNode> nodes = new ArrayList<>();
         for (WorkflowActivity activity : activities) {
-            if (!NODE_MANUAL.equals(activity.getNodeType())) {
+            if (!NODE_LIBRARY.equals(activity.getNodeType())) {
                 continue;
             }
-            SysUser approver = resolveApprover(activity, applicant);
-            if (approver == null) {
-                throw new BusinessException("流程节点未配置可用的审批人：" + activity.getName());
+            if (activity.getNodeId() == null) {
+                throw new BusinessException("流程节点未绑定节点库：" + activity.getName());
+            }
+            WorkflowNode node = nodeMapper.selectById(activity.getNodeId());
+            if (node == null) {
+                throw new BusinessException("流程节点引用的节点不存在：" + activity.getName());
+            }
+            if (!WorkflowNode.EXECUTOR_MANUAL.equals(node.getExecutorType())) {
+                continue;
+            }
+            List<SysUser> approvers = resolveApprovers(node, applicant);
+            if (approvers.isEmpty()) {
+                throw new BusinessException("流程节点未解析到可用审批人：" + node.getName());
             }
             nodes.add(new ResolvedNode(activity.getNodeCode(), activity.getName(),
-                    activity.getId(), approver));
+                    activity.getId(), approvers));
         }
         if (nodes.isEmpty()) {
             throw new BusinessException("流程定义缺少人工审批节点");
@@ -140,70 +159,103 @@ public class WorkflowDefinitionService {
                 process.getDefinitionSnapshot(), nodes);
     }
 
-    private SysUser resolveApprover(WorkflowActivity activity, SysUser applicant) {
-        for (WorkflowParticipant rule : participantMapper.findByNode(activity.getId())) {
-            SysUser user = switch (rule.getRuleType()) {
-                case "USER" -> rule.getSourceId() == null ? null : userMapper.selectById(rule.getSourceId());
-                case "ROLE" -> rule.getSourceId() == null ? null
-                        : userMapper.findFirstActiveByRoleId(rule.getSourceId());
-                case "DEPT" -> departmentManager(applicant);
-                case "FALLBACK" -> userMapper.findFirstActiveAdmin();
-                default -> null;
-            };
-            if (isUsable(user, applicant)) {
-                return user;
+    private List<SysUser> resolveApprovers(WorkflowNode node, SysUser applicant) {
+        Map<Long, SysUser> resolved = new LinkedHashMap<>();
+        for (WorkflowNodeParticipant rule : nodeParticipantMapper.findByNode(node.getId())) {
+            boolean selfAllowed = Boolean.TRUE.equals(rule.getAllowSelfApproval());
+            for (SysUser candidate : candidatesOf(rule, applicant)) {
+                if (candidate == null || !isUsable(candidate)) {
+                    continue;
+                }
+                if (!selfAllowed && candidate.getId().equals(applicant.getId())) {
+                    continue;
+                }
+                resolved.putIfAbsent(candidate.getId(), candidate);
             }
         }
-        // 规则未命中时回落到管理员，避免申请卡死
-        SysUser admin = userMapper.findFirstActiveAdmin();
-        return isUsable(admin, applicant) ? admin : null;
+        return new ArrayList<>(resolved.values());
     }
 
-    private SysUser departmentManager(SysUser applicant) {
-        if (applicant.getDeptId() == null) {
-            return null;
+    private List<SysUser> candidatesOf(WorkflowNodeParticipant rule, SysUser applicant) {
+        return switch (rule.getRuleType()) {
+            case WorkflowNodeParticipant.RULE_USER -> rule.getSourceId() == null
+                    ? List.of()
+                    : List.of(userMapper.selectById(rule.getSourceId()));
+            case WorkflowNodeParticipant.RULE_ROLE -> rule.getSourceId() == null
+                    ? List.of()
+                    : userMapper.findActiveByRoleId(rule.getSourceId());
+            case WorkflowNodeParticipant.RULE_DEPT -> {
+                SysDepartment dept = rule.getSourceId() == null
+                        ? applicantDepartment(applicant)
+                        : departmentMapper.selectById(rule.getSourceId());
+                yield deptCandidates(dept, rule.getDeptScope());
+            }
+            default -> List.of();
+        };
+    }
+
+    private List<SysUser> deptCandidates(SysDepartment dept, String deptScope) {
+        if (dept == null) {
+            return List.of();
         }
-        SysDepartment department = departmentMapper.selectById(applicant.getDeptId());
-        if (department == null || department.getManagerId() == null) {
-            return null;
+        if (WorkflowNodeParticipant.SCOPE_ALL.equals(deptScope)) {
+            return userMapper.findActiveByDeptId(dept.getId());
         }
-        return userMapper.selectById(department.getManagerId());
+        if (dept.getManagerId() == null) {
+            return List.of();
+        }
+        SysUser manager = userMapper.selectById(dept.getManagerId());
+        return manager == null ? List.of() : List.of(manager);
     }
 
-    private boolean isUsable(SysUser user, SysUser applicant) {
-        return user != null
-                && Integer.valueOf(0).equals(user.getStatus())
-                && !user.getId().equals(applicant.getId());
+    private SysDepartment applicantDepartment(SysUser applicant) {
+        return applicant.getDeptId() == null ? null : departmentMapper.selectById(applicant.getDeptId());
     }
 
-    private WorkflowAssigneeView toAssigneeView(WorkflowParticipant rule) {
+    private boolean isUsable(SysUser user) {
+        return Integer.valueOf(0).equals(user.getStatus())
+                && !Boolean.TRUE.equals(user.getIsDeleted());
+    }
+
+    private WorkflowAssigneeView toAssigneeView(WorkflowNodeParticipant rule) {
         String text;
         String sourceName = null;
         switch (rule.getRuleType()) {
-            case "USER" -> {
+            case WorkflowNodeParticipant.RULE_USER -> {
                 text = "指定用户";
                 SysUser user = rule.getSourceId() == null ? null : userMapper.selectById(rule.getSourceId());
                 sourceName = user == null ? null : displayName(user);
             }
-            case "ROLE" -> {
+            case WorkflowNodeParticipant.RULE_ROLE -> {
                 text = "按角色";
                 SysRole role = rule.getSourceId() == null ? null : roleMapper.selectById(rule.getSourceId());
                 sourceName = role == null ? null : role.getName();
             }
-            case "DEPT" -> {
-                text = "部门负责人";
-                sourceName = "申请人所在部门主管";
+            case WorkflowNodeParticipant.RULE_DEPT -> {
+                text = WorkflowNodeParticipant.SCOPE_ALL.equals(rule.getDeptScope())
+                        ? "部门全员" : "部门主管";
+                SysDepartment dept = rule.getSourceId() == null
+                        ? null : departmentMapper.selectById(rule.getSourceId());
+                sourceName = dept == null ? "申请人所在部门" : dept.getName();
             }
-            default -> {
-                text = "兜底";
-                sourceName = "系统管理员";
-            }
+            default -> text = "未知规则";
         }
         return new WorkflowAssigneeView(rule.getRuleType(), text, rule.getSourceId(), sourceName);
     }
 
     private String displayName(SysUser user) {
-        return StringUtils.hasText(user.getNickname()) ? user.getNickname() : user.getUsername();
+        return user.getNickname() == null || user.getNickname().isBlank()
+                ? user.getUsername() : user.getNickname();
+    }
+
+    @Transactional
+    public void disable(Long id) {
+        WorkflowPackage pkg = packageMapper.selectById(id);
+        if (pkg == null) {
+            throw BusinessException.notFound("流程定义不存在");
+        }
+        pkg.setStatus(1);
+        packageMapper.updateById(pkg);
     }
 
     public record ResolvedFlow(Long versionId, String flowCode, Integer versionNo,
@@ -211,6 +263,6 @@ public class WorkflowDefinitionService {
     }
 
     public record ResolvedNode(String nodeCode, String nodeName, Long definitionId,
-                               SysUser approver) {
+                               List<SysUser> approvers) {
     }
 }

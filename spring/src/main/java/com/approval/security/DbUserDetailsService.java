@@ -34,7 +34,6 @@ public class DbUserDetailsService implements UserDetailsService {
                 user.getNickname(),
                 user.getStatus() != null && user.getStatus() == 0,
                 !locked,
-                Boolean.TRUE.equals(user.getMfaEnabled()),
                 roles,
                 permissions
         );

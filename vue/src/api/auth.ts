@@ -1,5 +1,5 @@
 import { request } from './http'
-import type { CaptchaView, CsrfInfo, CurrentUser, LoginResult, MfaSetup, SessionView } from '@/types'
+import type { CaptchaView, CsrfInfo, CurrentUser, LoginResult, PermissionNode, SessionView } from '@/types'
 
 export function login(username: string, password: string, captchaCode?: string) {
   return request<LoginResult>({
@@ -9,20 +9,25 @@ export function login(username: string, password: string, captchaCode?: string) 
   })
 }
 
-export function verifyMfa(code: string) {
-  return request<LoginResult>({
-    url: '/auth/login/mfa',
-    method: 'post',
-    data: { code },
-  })
-}
-
 export function fetchMe() {
   return request<CurrentUser>({ url: '/auth/me', method: 'get' })
 }
 
+export function fetchMenus() {
+  return request<PermissionNode[]>({ url: '/auth/menus', method: 'get' })
+}
+
 export function logout() {
   return request<void>({ url: '/auth/logout', method: 'post' })
+}
+
+/** 自助改密：必须携带当前密码；成功后其它会话失效。 */
+export function changePassword(currentPassword: string, newPassword: string) {
+  return request<void>({
+    url: '/auth/password',
+    method: 'put',
+    data: { currentPassword, newPassword },
+  })
 }
 
 export function fetchCsrfInfo() {
@@ -39,20 +44,4 @@ export function fetchSessions() {
 
 export function kickSession(id: string) {
   return request<void>({ url: `/auth/sessions/${id}`, method: 'delete' })
-}
-
-export function setupMfa() {
-  return request<MfaSetup>({ url: '/auth/mfa/setup', method: 'post' })
-}
-
-export function enableMfa(code: string) {
-  return request<void>({ url: '/auth/mfa/enable', method: 'post', data: { code } })
-}
-
-export function disableMfa(password: string, code: string) {
-  return request<void>({
-    url: '/auth/mfa/disable',
-    method: 'post',
-    data: { password, code },
-  })
 }

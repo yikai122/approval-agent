@@ -17,6 +17,7 @@ public class WorkflowActivity extends BaseEntity {
     @TableId(type = IdType.AUTO)
     private Long id;
     private Long flowVersionId;
+    private Long nodeId;
     private String nodeCode;
     private String nodeType;
     private String name;

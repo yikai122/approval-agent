@@ -26,6 +26,15 @@ export function fetchOrders(params: {
   return request<PageResult<OrderHeaderView>>({ url: '/orders', method: 'get', params })
 }
 
+export function fetchAllOrders(params: {
+  page: number
+  size: number
+  status?: string
+  orderType?: string
+}) {
+  return request<PageResult<OrderHeaderView>>({ url: '/orders/all', method: 'get', params })
+}
+
 export function fetchInitiatedOrders(params: {
   page: number
   size: number

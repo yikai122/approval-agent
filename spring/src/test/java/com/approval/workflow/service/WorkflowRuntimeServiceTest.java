@@ -8,7 +8,9 @@ import com.approval.approval.mapper.WorkEffortMapper;
 import com.approval.approval.mapper.WorkEffortNodeMapper;
 import com.approval.approval.mapper.WorkEffortPartyAssignmentMapper;
 import com.approval.approval.mapper.WorkEffortStatusMapper;
+import com.approval.workflow.mapper.WorkflowTransitionMapper;
 import com.approval.common.BusinessException;
+import com.approval.workflow.entity.WorkflowTransition;
 import com.approval.system.entity.SysUser;
 import com.approval.workflow.service.WorkflowDefinitionService.ResolvedFlow;
 import com.approval.workflow.service.WorkflowDefinitionService.ResolvedNode;
@@ -30,6 +32,7 @@ import org.springframework.http.HttpStatus;
 
 import java.time.OffsetDateTime;
 import java.util.List;
+import java.util.Map;
 import java.util.concurrent.atomic.AtomicLong;
 
 import static org.assertj.core.api.Assertions.assertThat;
@@ -77,9 +80,17 @@ class WorkflowRuntimeServiceTest {
     private WorkEffortPartyAssignmentMapper assignmentMapper;
     @Mock
     private WorkEffortStatusMapper statusMapper;
+    @Mock
+    private WorkflowTransitionMapper transitionMapper;
 
     @InjectMocks
     private WorkflowRuntimeService runtime;
+
+    @org.junit.jupiter.api.BeforeEach
+    void stubTransitions() {
+        // 未配置流转时退回顺序推进，保持既有行为
+        lenient().when(transitionMapper.findByFrom(any(), any())).thenReturn(List.of());
+    }
 
     // --------------------------------------------------------------------- start
 
@@ -744,8 +755,8 @@ class WorkflowRuntimeServiceTest {
 
     private static ResolvedFlow twoNodeFlow() {
         return new ResolvedFlow(77L, "PURCHASE_DEFAULT", 1, "{}", List.of(
-                new ResolvedNode("DEPT_MANAGER", "部门主管", 101L, approver(21L, "manager", "主管")),
-                new ResolvedNode("ADMIN", "系统管理员", 102L, approver(31L, "admin", null))));
+                new ResolvedNode("DEPT_MANAGER", "部门主管", 101L, List.of(approver(21L, "manager", "主管"))),
+                new ResolvedNode("ADMIN", "系统管理员", 102L, List.of(approver(31L, "admin", null)))));
     }
 
     private static SysUser approver(long id, String username, String nickname) {
@@ -755,6 +766,92 @@ class WorkflowRuntimeServiceTest {
         user.setNickname(nickname);
         user.setStatus(0);
         return user;
+    }
+
+    // ------------------------------------------------------- transition routing
+
+    @Test
+    void approveFollowsConfiguredTransitionByCondition() {
+        givenAllConditionalUpdatesSucceed();
+        WorkEffort effort = effort(500L, 1001L);
+        effort.setFlowVersionId(77L);
+
+        WorkEffortNode first = node(1001L, "DEPT_MANAGER", "部门主管", 1, "RUNNING");
+        first.setNodeDefinitionId(101L);
+        WorkEffortNode finance = node(1002L, "FINANCE", "财务审批", 2, "WAITING");
+        finance.setNodeDefinitionId(102L);
+        WorkEffortNode manager = node(1003L, "GM", "总经理", 3, "WAITING");
+        manager.setNodeDefinitionId(103L);
+
+        when(nodeMapper.selectById(1001L)).thenReturn(first);
+        when(nodeMapper.findByInstance(500L)).thenReturn(List.of(first, finance, manager));
+        when(assignmentMapper.findPending(1001L, 21L)).thenReturn(task(7001L, 1001L, 21L, "PENDING"));
+        when(transitionMapper.findByFrom(77L, 101L)).thenReturn(List.of(
+                transition(301L, 101L, 103L,
+                        "{\"field\":\"total_amount\",\"op\":\"gt\",\"value\":5000}", 0),
+                transition(302L, 101L, 102L, null, 1)));
+
+        WorkflowRuntimeService.Advance advance = runtime.approve(
+                effort, 21L, "同意", Map.of("total_amount", 6000), NOW);
+
+        assertThat(advance.nextNode()).isSameAs(manager);
+        assertThat(manager.getState()).isEqualTo("RUNNING");
+        assertThat(finance.getState()).isEqualTo("WAITING");
+    }
+
+    @Test
+    void approveBlocksWhenNoTransitionMatches() {
+        givenAllConditionalUpdatesSucceed();
+        WorkEffort effort = effort(500L, 1001L);
+        effort.setFlowVersionId(77L);
+
+        WorkEffortNode first = node(1001L, "DEPT_MANAGER", "部门主管", 1, "RUNNING");
+        first.setNodeDefinitionId(101L);
+
+        when(nodeMapper.selectById(1001L)).thenReturn(first);
+        when(assignmentMapper.findPending(1001L, 21L)).thenReturn(task(7001L, 1001L, 21L, "PENDING"));
+        when(transitionMapper.findByFrom(77L, 101L)).thenReturn(List.of(
+                transition(301L, 101L, 103L,
+                        "{\"field\":\"total_amount\",\"op\":\"gt\",\"value\":5000}", 0)));
+
+        assertThatThrownBy(() -> runtime.approve(
+                effort, 21L, "同意", Map.of("total_amount", 100), NOW))
+                .isInstanceOf(BusinessException.class)
+                .hasMessageContaining("没有匹配的流转条件");
+    }
+
+    @Test
+    void approveToEndReturnsNullNextNode() {
+        givenAllConditionalUpdatesSucceed();
+        WorkEffort effort = effort(500L, 1001L);
+        effort.setFlowVersionId(77L);
+
+        WorkEffortNode first = node(1001L, "FINANCE", "财务审批", 1, "RUNNING");
+        first.setNodeDefinitionId(101L);
+
+        when(nodeMapper.selectById(1001L)).thenReturn(first);
+        when(nodeMapper.findByInstance(500L)).thenReturn(List.of(first));
+        when(assignmentMapper.findPending(1001L, 21L)).thenReturn(task(7001L, 1001L, 21L, "PENDING"));
+        when(transitionMapper.findByFrom(77L, 101L)).thenReturn(List.of(
+                transition(301L, 101L, 999L, null, 0)));
+
+        WorkflowRuntimeService.Advance advance = runtime.approve(effort, 21L, "同意", NOW);
+
+        // 流转命中 END，但 END 没有节点实例，应返回 null 由调用方收尾，而不是报“没有匹配的流转条件”
+        assertThat(advance.nextNode()).isNull();
+    }
+
+    private static WorkflowTransition transition(long id, long from, long to,
+                                                  String expression, int priority) {
+        WorkflowTransition transition = new WorkflowTransition();
+        transition.setId(id);
+        transition.setFlowVersionId(77L);
+        transition.setFromNodeId(from);
+        transition.setToNodeId(to);
+        transition.setConditionType(expression == null ? "ALWAYS" : "AMOUNT_BRANCH");
+        transition.setConditionExpr(expression);
+        transition.setPriority(priority);
+        return transition;
     }
 
     private static WorkEffort effort(long id, Long currentNodeInstanceId) {

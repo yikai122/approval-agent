@@ -3,14 +3,19 @@ import { computed, onMounted, reactive, ref } from 'vue'
 import { ElMessage, ElMessageBox, type FormInstance, type FormRules } from 'element-plus'
 import { Plus, Search } from '@element-plus/icons-vue'
 import { createRole, deleteRole, fetchPermissions, fetchRoles, updateRole } from '@/api/roles'
+import { fetchDepartments } from '@/api/departments'
 import { useAuthStore } from '@/stores/auth'
 import { useViewportWidth } from '@/composables/useViewportWidth'
-import type { Permission, RolePayload, RoleView } from '@/types'
+import type { DepartmentView, Permission, RolePayload, RoleView } from '@/types'
 
 interface RoleForm {
   code: string
   name: string
   description: string
+  status: number
+  sort: number
+  dataScope: string
+  deptIds: number[]
   permissionIds: number[]
 }
 
@@ -27,6 +32,7 @@ const page = ref(1)
 const size = ref(10)
 const keyword = ref('')
 const permissions = ref<Permission[]>([])
+const departments = ref<DepartmentView[]>([])
 
 const dialogVisible = ref(false)
 const editingId = ref<number | null>(null)
@@ -35,6 +41,10 @@ const form = reactive<RoleForm>({
   code: '',
   name: '',
   description: '',
+  status: 0,
+  sort: 0,
+  dataScope: 'SELF',
+  deptIds: [],
   permissionIds: [],
 })
 
@@ -48,6 +58,14 @@ const rules: FormRules = {
     },
   ],
   name: [{ required: true, message: '请输入角色名称', trigger: 'blur' }],
+}
+
+const dataScopeLabels: Record<string, string> = {
+  ALL: '全部',
+  DEPT: '本部门',
+  DEPT_AND_CHILD: '本部门及下级',
+  SELF: '仅本人',
+  CUSTOM: '自定义',
 }
 
 function permissionLabel(permission: Permission): string {
@@ -79,11 +97,23 @@ async function loadPermissions() {
   }
 }
 
+async function loadDepartments() {
+  try {
+    departments.value = await fetchDepartments()
+  } catch {
+    departments.value = []
+  }
+}
+
 function openCreate() {
   editingId.value = null
   form.code = ''
   form.name = ''
   form.description = ''
+  form.status = 0
+  form.sort = 0
+  form.dataScope = 'SELF'
+  form.deptIds = []
   form.permissionIds = []
   formRef.value?.clearValidate()
   dialogVisible.value = true
@@ -94,6 +124,10 @@ function openEdit(row: RoleView) {
   form.code = row.code
   form.name = row.name
   form.description = row.description ?? ''
+  form.status = row.status ?? 0
+  form.sort = row.sort ?? 0
+  form.dataScope = row.dataScope || 'SELF'
+  form.deptIds = [...(row.deptIds ?? [])]
   form.permissionIds = [...row.permissionIds]
   formRef.value?.clearValidate()
   dialogVisible.value = true
@@ -113,6 +147,10 @@ async function save() {
       code: form.code,
       name: form.name,
       description: form.description || undefined,
+      status: form.status,
+      sort: form.sort,
+      dataScope: form.dataScope,
+      deptIds: form.dataScope === 'CUSTOM' ? form.deptIds : [],
       permissionIds: form.permissionIds,
     }
     if (editingId.value === null) {
@@ -171,6 +209,7 @@ function onSizeChange(value: number) {
 onMounted(() => {
   void load()
   void loadPermissions()
+  void loadDepartments()
 })
 </script>
 
@@ -199,6 +238,9 @@ onMounted(() => {
         <template #default="{ row }">{{ row.description || '-' }}</template>
       </el-table-column>
       <el-table-column prop="userCount" label="用户数" width="80" align="center" />
+      <el-table-column label="数据范围" width="130" align="center">
+        <template #default="{ row }">{{ dataScopeLabels[row.dataScope] || row.dataScope }}</template>
+      </el-table-column>
       <el-table-column label="权限数" width="80" align="center">
         <template #default="{ row }">{{ row.permissionIds.length }}</template>
       </el-table-column>
@@ -254,6 +296,29 @@ onMounted(() => {
         </el-form-item>
         <el-form-item label="备注">
           <el-input v-model="form.description" type="textarea" :rows="2" />
+        </el-form-item>
+        <el-form-item label="状态">
+          <el-radio-group v-model="form.status">
+            <el-radio :value="0">启用</el-radio>
+            <el-radio :value="1">停用</el-radio>
+          </el-radio-group>
+        </el-form-item>
+        <el-form-item label="排序">
+          <el-input-number v-model="form.sort" :min="0" :max="999" />
+        </el-form-item>
+        <el-form-item label="数据范围">
+          <el-select v-model="form.dataScope">
+            <el-option label="全部" value="ALL" />
+            <el-option label="本部门" value="DEPT" />
+            <el-option label="本部门及下级" value="DEPT_AND_CHILD" />
+            <el-option label="仅本人" value="SELF" />
+            <el-option label="自定义" value="CUSTOM" />
+          </el-select>
+        </el-form-item>
+        <el-form-item v-if="form.dataScope === 'CUSTOM'" label="可见部门">
+          <el-select v-model="form.deptIds" multiple filterable placeholder="选择部门" style="width: 100%">
+            <el-option v-for="dept in departments" :key="dept.id" :label="dept.name" :value="dept.id" />
+          </el-select>
         </el-form-item>
         <el-form-item label="权限">
           <el-checkbox-group v-model="form.permissionIds" class="permission-group">

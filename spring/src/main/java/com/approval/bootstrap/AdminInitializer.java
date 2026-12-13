@@ -59,19 +59,23 @@ public class AdminInitializer implements ApplicationRunner {
         admin.setNickname("系统管理员");
         admin.setStatus(0);
         admin.setFailedAttempts(0);
-        admin.setMfaEnabled(false);
         userMapper.insert(admin);
         userRoleMapper.insert(admin.getId(), adminRole.getId());
 
         if (generated) {
-            log.warn("""
-
-                    ============================================================
-                     已创建初始管理员账号: {}
-                     初始密码(仅显示一次): {}
-                     请登录后立即修改密码，并绑定 TOTP
-                    ============================================================
-                    """, username, rawPassword);
+            // 不把初始密码写进日志（会进聚合/归档）；写工作目录文件，提示路径即可
+            java.nio.file.Path passwordFile = java.nio.file.Path.of("initial-admin-password.txt").toAbsolutePath();
+            try {
+                java.nio.file.Files.writeString(passwordFile,
+                        "username=" + username + System.lineSeparator()
+                                + "password=" + rawPassword + System.lineSeparator(),
+                        java.nio.charset.StandardCharsets.UTF_8);
+                log.warn("已创建初始管理员账号 {}，初始密码写入 {}，登录后请立即修改并删除该文件",
+                        username, passwordFile);
+            } catch (java.io.IOException ex) {
+                log.warn("已创建初始管理员账号 {}，但初始密码文件写入失败（{}），请通过 INIT_ADMIN_PASSWORD 重建",
+                        username, ex.getMessage());
+            }
         } else {
             log.info("已创建初始管理员账号: {}", username);
         }

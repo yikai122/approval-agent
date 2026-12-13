@@ -1,18 +1,15 @@
 package com.approval.system.controller;
 
-import com.approval.audit.AuditService;
+import com.approval.audit.Audit;
 import com.approval.common.ApiResponse;
 import com.approval.common.PageResult;
-import com.approval.security.LoginUser;
+import com.approval.system.dto.PermissionView;
 import com.approval.system.dto.RoleRequest;
 import com.approval.system.dto.RoleView;
-import com.approval.system.entity.SysPermission;
 import com.approval.system.service.RoleService;
-import jakarta.servlet.http.HttpServletRequest;
 import jakarta.validation.Valid;
 import lombok.RequiredArgsConstructor;
 import org.springframework.security.access.prepost.PreAuthorize;
-import org.springframework.security.core.Authentication;
 import org.springframework.web.bind.annotation.DeleteMapping;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
@@ -31,7 +28,6 @@ import java.util.List;
 public class RoleController {
 
     private final RoleService roleService;
-    private final AuditService auditService;
 
     @GetMapping("/roles")
     @PreAuthorize("hasAuthority('system:role:list')")
@@ -52,52 +48,33 @@ public class RoleController {
 
     @GetMapping("/permissions")
     @PreAuthorize("hasAnyAuthority('system:role:list', 'system:user:list')")
-    public ApiResponse<List<SysPermission>> permissions() {
+    public ApiResponse<List<PermissionView>> permissions() {
         return ApiResponse.ok(roleService.listPermissions());
     }
 
     @PostMapping("/roles")
     @PreAuthorize("hasAuthority('system:role:create')")
-    public ApiResponse<Long> create(@Valid @RequestBody RoleRequest request,
-                                    Authentication authentication,
-                                    HttpServletRequest httpRequest) {
-        Long id = roleService.create(request);
-        auditService.record("ROLE_CREATED", "SUCCESS", actorId(authentication), actorName(authentication),
-                "ROLE", String.valueOf(id), httpRequest);
-        return ApiResponse.ok(id);
+    @Audit(eventType = "ROLE_CREATED", module = "角色管理", action = "新增角色",
+            targetType = "ROLE", targetId = "#result")
+    public ApiResponse<Long> create(@Valid @RequestBody RoleRequest request) {
+        return ApiResponse.ok(roleService.create(request));
     }
 
     @PutMapping("/roles/{id}")
     @PreAuthorize("hasAuthority('system:role:update')")
-    public ApiResponse<Void> update(@PathVariable Long id,
-                                    @Valid @RequestBody RoleRequest request,
-                                    Authentication authentication,
-                                    HttpServletRequest httpRequest) {
+    @Audit(eventType = "ROLE_UPDATED", module = "角色管理", action = "修改角色",
+            targetType = "ROLE", targetId = "#id")
+    public ApiResponse<Void> update(@PathVariable Long id, @Valid @RequestBody RoleRequest request) {
         roleService.update(id, request);
-        auditService.record("ROLE_UPDATED", "SUCCESS", actorId(authentication), actorName(authentication),
-                "ROLE", String.valueOf(id), httpRequest);
         return ApiResponse.ok();
     }
 
     @DeleteMapping("/roles/{id}")
     @PreAuthorize("hasAuthority('system:role:delete')")
-    public ApiResponse<Void> delete(@PathVariable Long id,
-                                    Authentication authentication,
-                                    HttpServletRequest httpRequest) {
+    @Audit(eventType = "ROLE_DELETED", module = "角色管理", action = "删除角色",
+            targetType = "ROLE", targetId = "#id")
+    public ApiResponse<Void> delete(@PathVariable Long id) {
         roleService.delete(id);
-        auditService.record("ROLE_DELETED", "SUCCESS", actorId(authentication), actorName(authentication),
-                "ROLE", String.valueOf(id), httpRequest);
         return ApiResponse.ok();
-    }
-
-    private Long actorId(Authentication authentication) {
-        return authentication.getPrincipal() instanceof LoginUser user ? user.getId() : null;
-    }
-
-    private String actorName(Authentication authentication) {
-        if (authentication.getPrincipal() instanceof LoginUser user) {
-            return user.getUsername();
-        }
-        return authentication.getName();
     }
 }

@@ -53,11 +53,11 @@ public class LoginAttemptService {
         }
     }
 
-    public void onSuccess(Long userId, HttpSession session) {
+    public void onSuccess(Long userId, HttpSession session, String ip) {
         if (session != null) {
             session.removeAttribute(SessionKeys.LOGIN_FAIL_COUNT);
         }
-        userMapper.markLoginSuccess(userId);
+        userMapper.markLoginSuccess(userId, ip);
     }
 
     private int sessionFailures(HttpSession session) {

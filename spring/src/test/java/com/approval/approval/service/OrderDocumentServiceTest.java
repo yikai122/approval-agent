@@ -52,6 +52,10 @@ class OrderDocumentServiceTest {
     private OrderHeaderChangeMapper changeMapper;
     @Mock
     private OrderItemMapper itemMapper;
+    @Mock
+    private com.approval.reference.mapper.RefVendorMapper vendorMapper;
+    @Mock
+    private com.approval.reference.mapper.RefBudgetMapper budgetMapper;
 
     @InjectMocks
     private OrderDocumentService documentService;
@@ -175,6 +179,38 @@ class OrderDocumentServiceTest {
 
     // ---------------------------------------------------------------- updateDraft
 
+    /**
+     * 收款账号是 PII：详情接口只返回脱敏值，编辑页回存时不能把脱敏串写回去、也不能清空原值。
+     * 规则：请求里未提供 payeeAccount 时保留原值。
+     */
+    @Test
+    void updateDraftKeepsPayeeAccountWhenRequestOmitsIt() {
+        OrderHeader order = new OrderHeader();
+        order.setId(10L);
+        order.setOrderType("EXPENSE_REIMBURSEMENT");
+        order.setStatus("DRAFT");
+        order.setCurrentChangeId(20L);
+
+        OrderHeaderChange change = new OrderHeaderChange();
+        change.setId(20L);
+        change.setOrderId(10L);
+        change.setChangeNo(1);
+        change.setTitle("报销草稿");
+        change.setTotalAmount(new BigDecimal("35.50"));
+        change.setPayeeAccount("6222020200112233445");
+        when(changeMapper.selectById(20L)).thenReturn(change);
+
+        OrderCreateRequest body = new OrderCreateRequest("报销草稿 v2", "EXPENSE_REIMBURSEMENT",
+                null, null, null, null, null, null, null, null, null, null, null, null, null, null,
+                "TRAVEL", java.time.LocalDate.of(2026, 12, 10), "张三", null, null, null, null,
+                List.of(item("打车", "1", "35.5")));
+        documentService.updateDraft(order, department(5L, "技术部"), body, NOW);
+
+        assertThat(change.getPayeeAccount())
+                .as("未传收款账号时必须保留库里原值，不能被脱敏串或空值覆盖")
+                .isEqualTo("6222020200112233445");
+    }
+
     @Test
     void updateDraftRecomputesTotalAndReplacesAllItems() {
         OrderHeader order = new OrderHeader();
@@ -273,7 +309,9 @@ class OrderDocumentServiceTest {
 
     @Test
     void createDraftRejectsNullItems() {
-        OrderCreateRequest body = new OrderCreateRequest("空明细", "PURCHASE", null, null, null);
+        OrderCreateRequest body = new OrderCreateRequest("空明细", "PURCHASE", null, null, null,
+                null, null, null, null, null, null, null, null, null, null, null,
+                null, null, null, null, null, null, null, null);
 
         assertThatThrownBy(() -> documentService.createDraft(
                 user(11L, "zhangsan", "张三", 5L), department(5L, "技术部"), body, NOW))
@@ -342,11 +380,16 @@ class OrderDocumentServiceTest {
     }
 
     private static OrderCreateRequest body(String title, String orderType, OrderItemRequest... items) {
-        return new OrderCreateRequest(title, orderType, "机房扩容", "FP20261213001", List.of(items));
+        // V17 起：采购单提交要求期望到货日期，明细要求计量单位；这里统一给默认值
+        return new OrderCreateRequest(title, orderType, "机房扩容", "FP20261213001", null,
+                null, null, null, null, null, null, null, null,
+                java.time.LocalDate.of(2026, 12, 31), null, null, null, null, null, null, null, null, null,
+                List.of(items));
     }
 
     private static OrderItemRequest item(String name, String quantity, String unitPrice) {
-        return new OrderItemRequest(name, null, new BigDecimal(quantity), new BigDecimal(unitPrice));
+        return new OrderItemRequest(name, null, new BigDecimal(quantity), new BigDecimal(unitPrice),
+                "台", null, null, null, null, null, null, null);
     }
 
     private static SysUser user(long id, String username, String nickname, Long deptId) {

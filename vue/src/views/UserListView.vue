@@ -2,22 +2,26 @@
 import { computed, onMounted, reactive, ref } from 'vue'
 import { ElMessage, ElMessageBox, type FormInstance, type FormRules } from 'element-plus'
 import { Plus, Search } from '@element-plus/icons-vue'
-import { createUser, deleteUser, fetchUsers, resetUserPassword, updateUser } from '@/api/users'
+import { createUser, deleteUser, fetchUsers, resetUserPassword, unlockUser, updateUser } from '@/api/users'
 import { fetchRoleOptions } from '@/api/roles'
 import { fetchDepartments } from '@/api/departments'
+import { fetchPostOptions } from '@/api/posts'
 import { useAuthStore } from '@/stores/auth'
 import { useViewportWidth } from '@/composables/useViewportWidth'
-import type { DepartmentView, RoleView, UserPayload, UserView } from '@/types'
+import type { DepartmentView, PostView, RoleView, UserPayload, UserView } from '@/types'
 
 interface UserForm {
   username: string
   password: string
   nickname: string
+  employeeNo: string
   email: string
   phone: string
+  description: string
   departmentId?: number
   status: number
   roleIds: number[]
+  postIds: number[]
 }
 
 const auth = useAuthStore()
@@ -39,6 +43,7 @@ const size = ref(10)
 const keyword = ref('')
 const roleOptions = ref<RoleView[]>([])
 const departmentOptions = ref<DepartmentView[]>([])
+const postOptions = ref<PostView[]>([])
 
 const dialogVisible = ref(false)
 const editingId = ref<number | null>(null)
@@ -47,11 +52,14 @@ const form = reactive<UserForm>({
   username: '',
   password: '',
   nickname: '',
+  employeeNo: '',
   email: '',
   phone: '',
+  description: '',
   departmentId: undefined,
   status: 0,
   roleIds: [],
+  postIds: [],
 })
 
 const resetVisible = ref(false)
@@ -63,8 +71,8 @@ const rules: FormRules = {
   username: [
     { required: true, message: '请输入用户名', trigger: 'blur' },
     {
-      pattern: /^[a-zA-Z0-9_.-]{3,64}$/,
-      message: '3-64 位，仅允许字母、数字、下划线、点、中划线',
+      pattern: /^[a-zA-Z0-9_.-]{3,32}$/,
+      message: '3-32 位，仅允许字母、数字、下划线、点、中划线',
       trigger: 'blur',
     },
   ],
@@ -123,15 +131,26 @@ async function loadDepartments() {
   }
 }
 
+async function loadPosts() {
+  try {
+    postOptions.value = await fetchPostOptions()
+  } catch {
+    postOptions.value = []
+  }
+}
+
 function resetFormModel() {
   form.username = ''
   form.password = ''
   form.nickname = ''
+  form.employeeNo = ''
   form.email = ''
   form.phone = ''
+  form.description = ''
   form.departmentId = undefined
   form.status = 0
   form.roleIds = []
+  form.postIds = []
   formRef.value?.clearValidate()
 }
 
@@ -146,11 +165,14 @@ function openEdit(row: UserView) {
   form.username = row.username
   form.password = ''
   form.nickname = row.nickname ?? ''
+  form.employeeNo = row.employeeNo ?? ''
   form.email = row.email ?? ''
   form.phone = row.phone ?? ''
+  form.description = row.description ?? ''
   form.departmentId = row.departmentId
   form.status = row.status
   form.roleIds = row.roles.map((role) => role.id)
+  form.postIds = [...(row.postIds ?? [])]
   formRef.value?.clearValidate()
   dialogVisible.value = true
 }
@@ -170,21 +192,27 @@ async function save() {
         username: form.username,
         password: form.password,
         nickname: form.nickname || undefined,
+        employeeNo: form.employeeNo || undefined,
         email: form.email || undefined,
         phone: form.phone || undefined,
+        description: form.description || undefined,
         departmentId: form.departmentId ?? undefined,
         status: form.status,
         roleIds: form.roleIds,
+        postIds: form.postIds,
       }
       await createUser(payload)
     } else {
       const payload: UserPayload = {
         nickname: form.nickname || undefined,
+        employeeNo: form.employeeNo || undefined,
         email: form.email || undefined,
         phone: form.phone || undefined,
+        description: form.description || undefined,
         departmentId: form.departmentId ?? undefined,
         status: form.status,
         roleIds: form.roleIds,
+        postIds: form.postIds,
       }
       await updateUser(editingId.value, payload)
     }
@@ -225,8 +253,7 @@ async function submitReset() {
   }
 }
 
-async function remove(row: UserView) {
-  try {
+async function remove(row: UserView) {  try {
     await ElMessageBox.confirm(`确定删除用户「${row.username}」吗？`, '删除确认', {
       type: 'warning',
       confirmButtonText: '删除',
@@ -263,10 +290,26 @@ function onSizeChange(value: number) {
   void load()
 }
 
+async function unlock(row: UserView) {
+  try {
+    await ElMessageBox.confirm(`解除「${row.username}」的登录锁定？`, '解除锁定', { type: 'warning' })
+  } catch {
+    return
+  }
+  try {
+    await unlockUser(row.id)
+    ElMessage.success('已解锁')
+    await load()
+  } catch (error) {
+    ElMessage.error((error as Error).message)
+  }
+}
+
 onMounted(() => {
   void load()
   void loadRoles()
   void loadDepartments()
+  void loadPosts()
 })
 </script>
 
@@ -291,6 +334,12 @@ onMounted(() => {
     <el-table v-loading="loading" :data="rows" border>
       <el-table-column prop="username" label="用户名" min-width="130" />
       <el-table-column v-if="showNickname" prop="nickname" label="昵称" min-width="110" />
+      <el-table-column v-if="showNickname" prop="employeeNo" label="工号" min-width="110">
+        <template #default="{ row }">{{ row.employeeNo || '-' }}</template>
+      </el-table-column>
+      <el-table-column label="岗位" min-width="120">
+        <template #default="{ row }">{{ row.postNames?.join('、') || '-' }}</template>
+      </el-table-column>
       <el-table-column label="角色" min-width="150">
         <template #default="{ row }">
           <el-tag v-for="role in row.roles" :key="role.id" size="small" class="role-tag">
@@ -308,17 +357,18 @@ onMounted(() => {
       <el-table-column v-if="showPhone" prop="phone" label="手机号" min-width="130">
         <template #default="{ row }">{{ row.phone || '-' }}</template>
       </el-table-column>
-      <el-table-column label="状态" width="80" align="center">
+      <el-table-column label="状态" width="110" align="center">
         <template #default="{ row }">
           <el-tag :type="row.status === 0 ? 'success' : 'danger'" size="small">
             {{ row.status === 0 ? '正常' : '停用' }}
           </el-tag>
+          <el-tag v-if="row.mustChangePassword" type="warning" size="small" class="role-tag">待改密</el-tag>
         </template>
       </el-table-column>
       <el-table-column v-if="showLastLogin" label="上次登录" min-width="160">
         <template #default="{ row }">{{ formatDateTime(row.lastLoginAt) }}</template>
       </el-table-column>
-      <el-table-column label="操作" width="200" fixed="right">
+      <el-table-column label="操作" width="300" fixed="right">
         <template #default="{ row }">
           <el-button
             v-if="auth.hasPerm('system:user:update')"
@@ -329,12 +379,20 @@ onMounted(() => {
             编辑
           </el-button>
           <el-button
-            v-if="auth.hasPerm('system:user:update')"
+            v-if="auth.hasPerm('system:user:reset-password')"
             link
             type="primary"
             @click="openReset(asUser(row))"
           >
             重置密码
+          </el-button>
+          <el-button
+            v-if="auth.hasPerm('system:user:unlock')"
+            link
+            type="warning"
+            @click="unlock(asUser(row))"
+          >
+            解锁
           </el-button>
           <el-button
             v-if="auth.hasPerm('system:user:delete')"
@@ -384,6 +442,9 @@ onMounted(() => {
         <el-form-item label="昵称" prop="nickname">
           <el-input v-model="form.nickname" />
         </el-form-item>
+        <el-form-item label="工号">
+          <el-input v-model="form.employeeNo" placeholder="可空，软删除范围内唯一" />
+        </el-form-item>
         <el-form-item label="邮箱" prop="email">
           <el-input v-model="form.email" />
         </el-form-item>
@@ -402,6 +463,14 @@ onMounted(() => {
         </el-form-item>
         <el-form-item label="状态">
           <el-switch v-model="form.status" :active-value="0" :inactive-value="1" active-text="正常" inactive-text="停用" />
+        </el-form-item>
+        <el-form-item label="岗位">
+          <el-select v-model="form.postIds" multiple clearable placeholder="请选择岗位" style="width: 100%">
+            <el-option v-for="post in postOptions" :key="post.id" :label="post.name" :value="post.id" />
+          </el-select>
+        </el-form-item>
+        <el-form-item label="备注">
+          <el-input v-model="form.description" type="textarea" :rows="2" maxlength="255" />
         </el-form-item>
         <el-form-item label="角色">
           <el-select v-model="form.roleIds" multiple clearable placeholder="请选择角色" style="width: 100%">

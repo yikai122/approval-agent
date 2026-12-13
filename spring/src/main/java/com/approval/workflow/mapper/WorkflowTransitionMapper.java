@@ -18,4 +18,14 @@ public interface WorkflowTransitionMapper extends BaseMapper<WorkflowTransition>
              order by priority, id
             """)
     List<WorkflowTransition> findByVersion(@Param("versionId") Long versionId);
+
+    @Select("""
+            select * from workflow_transition
+             where flow_version_id = #{versionId}
+               and from_node_id = #{fromNodeId}
+               and is_deleted = false
+             order by priority, id
+            """)
+    List<WorkflowTransition> findByFrom(@Param("versionId") Long versionId,
+                                        @Param("fromNodeId") Long fromNodeId);
 }

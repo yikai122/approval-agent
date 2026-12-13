@@ -1,14 +1,17 @@
 package com.approval.security;
 
+import com.approval.auth.SessionRecordService;
 import jakarta.servlet.FilterChain;
 import jakarta.servlet.ServletException;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 import jakarta.servlet.http.HttpSession;
+import lombok.RequiredArgsConstructor;
 import org.springframework.http.MediaType;
 import org.springframework.security.core.context.SecurityContextHolder;
 import org.springframework.security.core.session.SessionInformation;
 import org.springframework.security.core.session.SessionRegistry;
+import org.springframework.stereotype.Component;
 import org.springframework.web.filter.OncePerRequestFilter;
 
 import java.io.IOException;
@@ -17,16 +20,18 @@ import java.nio.charset.StandardCharsets;
 /**
  * 会话吊销：被「在线会话」页面踢下线的会话，下一次请求直接 401。
  *
- * <p>Spring Security 的 ConcurrentSessionFilter 依赖 sessionManagement 的过滤器注册，
- * 而本项目是控制器内手动登录，这里显式按 SessionRegistry 的过期标记做一次拦截，行为更可控。
+ * <p>两路判定缺一不可：
+ * <ol>
+ *   <li>内存 {@link SessionRegistry} 的 expired 标记（同实例踢线即时生效）；</li>
+ *   <li>库内 {@code sys_user_session.revoked_time / expires_time}（多实例、重启后仍生效）。</li>
+ * </ol>
  */
+@Component
+@RequiredArgsConstructor
 public class SessionRevocationFilter extends OncePerRequestFilter {
 
     private final SessionRegistry sessionRegistry;
-
-    public SessionRevocationFilter(SessionRegistry sessionRegistry) {
-        this.sessionRegistry = sessionRegistry;
-    }
+    private final SessionRecordService sessionRecordService;
 
     @Override
     protected void doFilterInternal(HttpServletRequest request, HttpServletResponse response, FilterChain chain)
@@ -34,7 +39,9 @@ public class SessionRevocationFilter extends OncePerRequestFilter {
         HttpSession session = request.getSession(false);
         if (session != null) {
             SessionInformation information = sessionRegistry.getSessionInformation(session.getId());
-            if (information != null && information.isExpired()) {
+            boolean registryExpired = information != null && information.isExpired();
+            boolean revoked = registryExpired || sessionRecordService.isRevokedOrExpired(session.getId());
+            if (revoked) {
                 sessionRegistry.removeSessionInformation(session.getId());
                 SecurityContextHolder.clearContext();
                 try {
@@ -48,6 +55,7 @@ public class SessionRevocationFilter extends OncePerRequestFilter {
                 response.getWriter().write("{\"code\":401,\"message\":\"会话已失效，请重新登录\"}");
                 return;
             }
+            sessionRecordService.touchLastAccess(session.getId());
         }
         chain.doFilter(request, response);
     }

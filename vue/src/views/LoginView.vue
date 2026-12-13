@@ -14,8 +14,6 @@ const router = useRouter()
 
 const formRef = ref<FormInstance>()
 const loading = ref(false)
-const step = ref<'credentials' | 'mfa'>('credentials')
-const mfaCode = ref('')
 
 const form = reactive({
   username: '',
@@ -81,9 +79,9 @@ async function submit() {
   try {
     const result = await auth.login(form.username, form.password, captchaCode.value.trim() || undefined)
     resetCaptcha()
-    if (result.mfaRequired) {
-      step.value = 'mfa'
-      ElMessage.info('该账号已开启双因素认证')
+    if (result.passwordChangeRequired) {
+      ElMessage.warning('管理员已重置你的密码，请先修改密码后再使用系统')
+      void router.replace('/account?force=1')
       return
     }
     redirectAfterLogin()
@@ -102,24 +100,7 @@ async function submit() {
   }
 }
 
-async function submitMfa() {
-  if (!/^\d{6}$/.test(mfaCode.value)) {
-    ElMessage.warning('请输入 6 位数字动态验证码')
-    return
-  }
-  loading.value = true
-  try {
-    await auth.verifyMfa(mfaCode.value)
-    redirectAfterLogin()
-  } catch (error) {
-    ElMessage.error((error as Error).message)
-  } finally {
-    loading.value = false
-  }
-}
-</script>
-
-<template>
+</script><template>
   <div class="login-page">
     <div class="login-card">
       <div class="brand">
@@ -131,7 +112,6 @@ async function submitMfa() {
       </div>
 
       <el-form
-        v-if="step === 'credentials'"
         ref="formRef"
         :model="form"
         :rules="rules"
@@ -173,24 +153,6 @@ async function submitMfa() {
           </div>
         </el-form-item>
         <el-button type="primary" class="submit" :loading="loading" @click="submit">登 录</el-button>
-      </el-form>
-
-      <el-form v-else size="large" @submit.prevent="submitMfa">
-        <el-alert
-          type="info"
-          :closable="false"
-          title="请输入身份验证器中的 6 位动态验证码"
-          class="mfa-tip"
-        />
-        <el-input
-          v-model="mfaCode"
-          maxlength="6"
-          placeholder="000000"
-          class="mfa-input"
-          @keyup.enter="submitMfa"
-        />
-        <el-button type="primary" class="submit" :loading="loading" @click="submitMfa">验 证</el-button>
-        <el-button link class="back" @click="step = 'credentials'">返回使用密码登录</el-button>
       </el-form>
     </div>
   </div>
@@ -287,24 +249,5 @@ async function submitMfa() {
 .captcha-loading {
   font-size: 12px;
   color: #909399;
-}
-
-.mfa-tip {
-  margin-bottom: 16px;
-}
-
-.mfa-input {
-  margin-bottom: 16px;
-}
-
-.mfa-input :deep(input) {
-  text-align: center;
-  letter-spacing: 0.4em;
-  font-size: 20px;
-}
-
-.back {
-  width: 100%;
-  margin-top: 8px;
 }
 </style>

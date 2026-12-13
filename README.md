@@ -14,7 +14,7 @@ approval-agent/
 
 ## 当前进度
 
-已完成：登录、会话、CSRF、TOTP、用户/角色/权限 CRUD、审计日志、部署配置。
+已完成：登录、会话、CSRF、用户/角色/权限 CRUD、审计日志、部署配置。
 未开始：审批业务模型、审批流、Agent 推理。
 
 ## 快速开始
@@ -76,6 +76,7 @@ uv run pytest
 - 公网入口 `app.<domain>`（前端）与 `api.<domain>`（后端），都经公网 Nginx 反代
 - 进程直跑 + systemd，不用 Docker
 - 安全基线见 `docs/security.md`，接口清单见 `docs/api.md`
+- 企业权限基线见 `docs/permission-design.md`，表结构见 `docs/db-design.md`
 - 外部参考（SRS、HLD、DBDD 等）见 `docs/external/README.md`，仅作背景，不是契约
 
 ## 约定
@@ -86,7 +87,6 @@ uv run pytest
 - 会话空闲 30 分钟、绝对上限 8 小时、并发最多 2
 - 「账号安全」页可查看在线会话并踢下线，被踢会话下一次请求返回 401
 - 用户/角色/权限的增删改全部写审计日志
-- 管理员必须开启 TOTP
 
 ## 历史
 

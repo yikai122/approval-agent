@@ -2,7 +2,7 @@
 
 > 适用范围：本仓库（审批 Agent 新工程）从零搭建阶段的安全约束。
 > 本文是**实现前的约定**，代码、Nginx、frp 配置都必须满足本文要求。
-> 状态：草案 v0.1，待服务器规格与域名确认后定稿。
+> 状态：草案 v0.2，已并入企业权限基线的账号安全约定；服务器规格与域名确认后定稿。
 
 ---
 
@@ -107,8 +107,9 @@ Nginx (443)
 
 Spring Security + **服务端 Session**（不引入 JWT）。
 
-- 会话存内存（单实例）或 Spring Session + Redis（多实例/需要重启不掉线时）。
-- 本阶段单实例部署，先内存会话；预留 Redis 开关。
+- 会话上下文默认用 Spring Session JDBC 持久化（V28 目标）；多实例或需要重启不掉线时可切换 Redis。
+- `sys_user_session` 保存可查询的会话元数据（IP、UA、登录/过期/吊销时间），与 Spring Session 的上下文表并存。
+- 单实例也使用同一套表，避免重启后“在线会话”列表失真；不再把本地 `SessionRegistry` 当作唯一会话来源。
 - 登录态 = `JSESSIONID` Cookie，`HttpOnly; Secure; SameSite=Lax`。
 
 ### 3.2 必配项
@@ -146,7 +147,8 @@ http
 
 - `GET /api/auth/sessions` 列出本人会话（登录时间、最近活跃、IP、UA），只返回对外的随机 `id`，**不暴露会话 Cookie 的值**。
 - `DELETE /api/auth/sessions/{id}` 将该会话标记过期；`SessionRevocationFilter` 在其下一次请求时清空上下文并返回 401。
-- 会话元数据目前是单实例内存实现，重启后列表清空（用户本就需重新登录）；多实例部署需换 Spring Session + Redis。
+- 会话元数据落 `sys_user_session`：登录写入，登出/踢线/改密/角色权限变更写 `revoked_time`；过滤器在下一次请求校验并返回 401。
+- 多实例部署时，Spring Session 与 `sys_user_session` 共同保证会话不依赖单机内存。
 
 ### 3.2.2 图形验证码
 
@@ -168,18 +170,32 @@ http
 
 - 存储：BCrypt，`strength = 12`（Argon2 亦可，二选一，不要两套并存）。
 - 策略：长度 ≥ 12，禁止常见弱口令表命中，禁止与用户名相同。
+- 自助改密：`PUT /api/auth/password`，必须校验当前密码；管理员重置走 `PUT /api/system/users/{id}/password`。
+- 密码历史：`sys_password_history` 保留最近 5 次 BCrypt 哈希，新密码命中历史则拒绝。
+- 强制改密：管理员重置后置 `must_change_password = true`，首次登录只能改密或登出。
+- 周期过期：默认不做（遵循 NIST SP 800-63B）；需要合规时再以配置开启 90 天过期。
 - 失败处理：同一账号连续 5 次失败锁定 15 分钟；失败 2 次后要求图形验证码；错误提示统一为「用户名或密码错误」，不区分账号是否存在。
 - 限流：Nginx 按 IP 限流 + 应用层按账号计数，两层都要。
 
-### 3.5 TOTP MFA（管理员必开）
+> 状态：密码历史、自助改密、强制改密为 V27/V28 目标；当前仅创建用户与管理员重置密码。
 
-- 仅对 `ADMIN` 角色强制；普通用户可自行开启。
-- 密钥：随机 160 bit，**加密后入库**（AES-GCM，密钥来自环境变量，不入库不入仓库）。
-- 校验：允许 ±1 个时间步（±30s）；**记录已用时间步，防重放**。
-- 绑定流程：二次输入密码 → 显示二维码 → 输入 6 位码验证成功才落库启用。
-- 恢复码：生成 10 个一次性码，仅存哈希。
-- 时钟：服务器必须启用 `chrony`/`systemd-timesyncd`，否则 TOTP 大面积失败。
-- 登录流程：密码通过 → 返回「需要 MFA」临时态（5 分钟有效、单次使用）→ 校验 TOTP → 才建立正式会话。
+### 3.5 双因素认证（已移出范围）
+
+- 本项目定位为审批工作流演示，**不提供 TOTP / MFA**：登录只做用户名 + 密码 + 会话 + 限流/锁定。
+- 原 TOTP 相关表、列与 `system:user:reset-mfa` 权限码已由 V30 迁移移除；代码中的 MFA 入口已删除。
+- 生产化部署若需要 MFA，应作为独立变更重新评估（优先 passkey/SSO，而不是恢复旧实现）。
+
+### 3.6 登录日志
+
+- 每次密码登录写 `sys_login_log`：成功/失败、账号、用户 ID（可空）、IP、UA、原因、时间。
+- 失败原因只写可读短语，不写密码、token、Cookie。
+- 保留策略：本期不做定时清理/归档；测试与排障需要重置时，由 owner/DBA 执行 `deploy/reset-audit-data.sql` 全量清空重建。生产保留期在上线前单独定稿。
+
+### 3.7 权限变更与会话失效
+
+- 用户状态、角色状态、角色权限、用户角色、部门主管变更后，受影响用户的会话必须立即失效（下一次请求 401）。
+- 变更方在事务提交后触发吊销，写 `sys_user_session.revoked_time`；避免“库里停了、会话还在”。
+- 管理员踢线、改密同样吊销目标用户的相关会话（当前会话按场景保留或一并失效）。
 
 ---
 
@@ -304,15 +320,16 @@ remotePort = 18081
 | Actuator | 生产只暴露 `health`；`/actuator/**` 在 Nginx 层直接 `deny all` |
 | OpenAPI | 生产关闭 `springdoc`，或加登录鉴权 |
 | 文件上传 | 类型白名单 + 大小限制 + 重命名存储 + 不放在 Web 根目录 |
-| 日志 | 不记录密码、token、Cookie、TOTP 密钥；手机号/邮箱脱敏 |
+| 日志 | 不记录密码、token、Cookie；手机号/邮箱脱敏 |
 | 依赖 | 定期 `mvn versions:display-dependency-updates` + OWASP dependency-check |
-| 审计 | 登录成功/失败、登出、用户与角色变更、MFA 绑定/解绑，全部落库 |
+| 审计 | 登录成功/失败、登出、用户与角色变更，全部落库；查询需 `system:auditlog:list`，应用账号对 `sys_audit_log` 无 `UPDATE/DELETE` |
 
 ### 审计表最小字段
 
 ```sql
 create table sys_audit_log (
   id           bigserial primary key,
+  category     varchar(16)  not null default 'OPER', -- AUTH / OPER
   event_type   varchar(64)  not null,   -- LOGIN_SUCCESS / LOGIN_FAILED / ROLE_GRANTED ...
   actor_id     bigint,
   actor_name   varchar(64),
@@ -320,8 +337,9 @@ create table sys_audit_log (
   target_id    varchar(64),
   ip           inet,
   user_agent   varchar(256),
-  result       varchar(16)  not null,   -- SUCCESS / FAILED
-  detail       jsonb,
+  result       varchar(16)  not null,   -- SUCCESS / FAILED / SKIPPED
+  detail       text,                    -- 错误原因、备注
+  extra        jsonb,                   -- {"before":{...},"after":{...}}
   created_at   timestamptz  not null default now()
 );
 ```
@@ -349,7 +367,7 @@ create table sys_audit_log (
 - SSH：仅密钥登录，禁 root 密码登录，`PermitRootLogin no`。
 - 防火墙：`ufw` 默认 deny incoming，仅放行既定端口；`fail2ban` 监控 SSH 与 Nginx 登录失败。
 - 更新：安全补丁 30 天内；JDK/Spring Boot 跟随小版本升级。
-- 时间同步：`chrony` 必须运行（TOTP、TLS、日志关联都依赖）。
+- 时间同步：`chrony` 必须运行（TLS、日志关联都依赖）。
 - 密钥管理：所有密钥走环境变量或 systemd `EnvironmentFile`（`chmod 600`），不写进仓库。
 - systemd 加固模板：
 
@@ -373,7 +391,8 @@ ReadWritePaths=/var/lib/approval
 - [ ] Secure / HttpOnly / SameSite 三个 Cookie 属性实测正确
 - [ ] 跨站伪造请求被 CSRF 拦截
 - [ ] 登录失败 5 次锁定生效，限流生效
-- [ ] 管理员 TOTP 强制生效，未绑定无法登录
+- [ ] 登录限流、失败锁定与验证码生效
+- [ ] 会话空闲/绝对超时与并发上限生效
 - [ ] 越权测试：普通用户访问 `/api/system/users` 返回 403
 - [ ] 异常响应不含堆栈、SQL、类名
 - [ ] 审计日志能查到登录与角色变更
@@ -396,5 +415,5 @@ ReadWritePaths=/var/lib/approval
 
 - 公网入口：`app.<domain>` + `api.<domain>`，两者都经公网 Nginx 反代（见 2.3）。
 - 认证：Spring Security Session + HttpOnly Cookie。
-- 管理员 MFA：TOTP。
+- 管理员认证：用户名 + 密码 + 会话 + 限流/锁定（MFA 已移出范围）。
 - 公网侧 OS：Ubuntu / Debian。

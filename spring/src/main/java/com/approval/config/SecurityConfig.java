@@ -1,5 +1,6 @@
 package com.approval.config;
 
+import com.approval.security.PasswordChangeGateFilter;
 import com.approval.security.RestAccessDeniedHandler;
 import com.approval.security.RestAuthenticationEntryPoint;
 import com.approval.security.SessionAbsoluteTimeoutFilter;
@@ -99,6 +100,7 @@ public class SecurityConfig {
                                                    SessionRegistry sessionRegistry,
                                                    SecurityProperties properties,
                                                    CsrfTokenRepository csrfTokenRepository,
+                                                   SessionRevocationFilter sessionRevocationFilter,
                                                    RestAuthenticationEntryPoint authenticationEntryPoint,
                                                    RestAccessDeniedHandler accessDeniedHandler) throws Exception {
         http
@@ -114,7 +116,7 @@ public class SecurityConfig {
                         .maximumSessions(2)
                         .sessionRegistry(sessionRegistry))
                 .authorizeHttpRequests(auth -> auth
-                        .requestMatchers("/api/auth/csrf", "/api/auth/captcha", "/api/auth/login", "/api/auth/login/mfa").permitAll()
+                        .requestMatchers("/api/auth/csrf", "/api/auth/captcha", "/api/auth/login").permitAll()
                         .requestMatchers(HttpMethod.GET, "/actuator/health").permitAll()
                         .requestMatchers("/actuator/**").denyAll()
                         .anyRequest().authenticated())
@@ -125,7 +127,8 @@ public class SecurityConfig {
                         .frameOptions(frame -> frame.deny())
                         .contentTypeOptions(Customizer.withDefaults()))
                 .addFilterAfter(new SessionAbsoluteTimeoutFilter(properties), SecurityContextHolderFilter.class)
-                .addFilterAfter(new SessionRevocationFilter(sessionRegistry), SessionAbsoluteTimeoutFilter.class);
+                .addFilterAfter(sessionRevocationFilter, SessionAbsoluteTimeoutFilter.class)
+                .addFilterAfter(new PasswordChangeGateFilter(), SessionRevocationFilter.class);
 
         return http.build();
     }

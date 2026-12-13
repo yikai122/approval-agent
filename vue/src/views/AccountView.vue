@@ -1,40 +1,54 @@
 <script setup lang="ts">
-import { computed, nextTick, onMounted, reactive, ref } from 'vue'
+import { onMounted, reactive, ref } from 'vue'
 import { ElMessage, ElMessageBox, type FormInstance, type FormRules } from 'element-plus'
-import { Key, Lock, Refresh } from '@element-plus/icons-vue'
-import QRCode from 'qrcode'
-import { disableMfa, enableMfa, fetchSessions, kickSession, setupMfa } from '@/api/auth'
+import { Refresh } from '@element-plus/icons-vue'
+import { changePassword, fetchSessions, kickSession } from '@/api/auth'
 import { useAuthStore } from '@/stores/auth'
-import type { MfaSetup, SessionView } from '@/types'
+import type { SessionView } from '@/types'
 
 const auth = useAuthStore()
 
-const setupVisible = ref(false)
-const disableVisible = ref(false)
-const saving = ref(false)
-const setup = ref<MfaSetup | null>(null)
-const canvasRef = ref<HTMLCanvasElement | null>(null)
-const codeRef = ref<FormInstance>()
-const codeForm = reactive({ code: '' })
-const disableForm = reactive({ password: '', code: '' })
-const disableRules: FormRules = {
-  password: [{ required: true, message: '请输入当前密码', trigger: 'blur' }],
-  code: [
-    { required: true, message: '请输入动态验证码', trigger: 'blur' },
-    { pattern: /^\d{6}$/, message: '6 位数字', trigger: 'blur' },
-  ],
-}
-const codeRules: FormRules = {
-  code: [
-    { required: true, message: '请输入动态验证码', trigger: 'blur' },
-    { pattern: /^\d{6}$/, message: '6 位数字', trigger: 'blur' },
-  ],
-}
-
-const mfaEnabled = computed(() => auth.user?.mfaEnabled ?? false)
-
 const sessions = ref<SessionView[]>([])
 const sessionsLoading = ref(false)
+
+const passwordFormRef = ref<FormInstance>()
+const passwordSaving = ref(false)
+const passwordForm = reactive({
+  currentPassword: '',
+  newPassword: '',
+  confirmPassword: '',
+})
+
+const passwordRules: FormRules = {
+  currentPassword: [{ required: true, message: '请输入当前密码', trigger: 'blur' }],
+  newPassword: [
+    { required: true, message: '请输入新密码', trigger: 'blur' },
+    { min: 12, max: 128, message: '密码长度需在 12-128 位之间', trigger: 'blur' },
+    {
+      validator: (_rule, value: string, callback: (error?: Error) => void) => {
+        if (value && value === passwordForm.currentPassword) {
+          callback(new Error('新密码不能与当前密码相同'))
+          return
+        }
+        callback()
+      },
+      trigger: 'blur',
+    },
+  ],
+  confirmPassword: [
+    { required: true, message: '请再次输入新密码', trigger: 'blur' },
+    {
+      validator: (_rule, value: string, callback: (error?: Error) => void) => {
+        if (value !== passwordForm.newPassword) {
+          callback(new Error('两次输入的密码不一致'))
+          return
+        }
+        callback()
+      },
+      trigger: 'blur',
+    },
+  ],
+}
 
 function formatTime(value?: number): string {
   if (!value) {
@@ -55,6 +69,31 @@ function asSession(row: unknown): SessionView {
   return row as SessionView
 }
 
+async function submitPassword() {
+  if (!passwordFormRef.value) {
+    return
+  }
+  const valid = await passwordFormRef.value.validate().catch(() => false)
+  if (!valid) {
+    return
+  }
+  passwordSaving.value = true
+  try {
+    await changePassword(passwordForm.currentPassword, passwordForm.newPassword)
+    auth.clearPasswordRequirement()
+    passwordForm.currentPassword = ''
+    passwordForm.newPassword = ''
+    passwordForm.confirmPassword = ''
+    passwordFormRef.value.resetFields()
+    ElMessage.success('密码已修改，其它设备上的会话已失效')
+    await loadSessions()
+  } catch (error) {
+    ElMessage.error((error as Error).message)
+  } finally {
+    passwordSaving.value = false
+  }
+}
+
 async function loadSessions() {
   sessionsLoading.value = true
   try {
@@ -66,7 +105,8 @@ async function loadSessions() {
   }
 }
 
-async function removeSession(row: SessionView) {  try {
+async function removeSession(row: SessionView) {
+  try {
     await ElMessageBox.confirm(
       row.current ? '退出当前会话后需要重新登录，确定继续吗？' : '确定让该会话立即下线吗？',
       '会话下线',
@@ -92,79 +132,6 @@ async function removeSession(row: SessionView) {  try {
 onMounted(() => {
   void loadSessions()
 })
-
-async function openSetup() {
-  saving.value = true
-  try {
-    setup.value = await setupMfa()
-    codeForm.code = ''
-    setupVisible.value = true
-    await nextTick()
-    if (canvasRef.value && setup.value) {
-      await QRCode.toCanvas(canvasRef.value, setup.value.otpauthUri, {
-        width: 200,
-        margin: 1,
-      })
-    }
-  } catch (error) {
-    ElMessage.error((error as Error).message)
-  } finally {
-    saving.value = false
-  }
-}
-
-async function confirmEnable() {
-  if (!codeRef.value) {
-    return
-  }
-  const valid = await codeRef.value.validate().catch(() => false)
-  if (!valid) {
-    return
-  }
-  saving.value = true
-  try {
-    await enableMfa(codeForm.code)
-    await auth.refresh()
-    setupVisible.value = false
-    ElMessage.success('已开启双因素认证')
-  } catch (error) {
-    ElMessage.error((error as Error).message)
-  } finally {
-    saving.value = false
-  }
-}
-
-function openDisable() {
-  disableForm.password = ''
-  disableForm.code = ''
-  disableVisible.value = true
-}
-
-async function confirmDisable() {
-  saving.value = true
-  try {
-    await disableMfa(disableForm.password, disableForm.code)
-    await auth.refresh()
-    disableVisible.value = false
-    ElMessage.success('已关闭双因素认证')
-  } catch (error) {
-    ElMessage.error((error as Error).message)
-  } finally {
-    saving.value = false
-  }
-}
-
-async function copySecret() {
-  if (!setup.value) {
-    return
-  }
-  try {
-    await navigator.clipboard.writeText(setup.value.secret)
-    ElMessage.success('密钥已复制')
-  } catch {
-    ElMessage.warning('复制失败，请手动选择文本')
-  }
-}
 </script>
 
 <template>
@@ -189,20 +156,54 @@ async function copySecret() {
     <el-card shadow="never" class="block">
       <template #header>
         <div class="card-header">
-          <span>双因素认证（TOTP）</span>
-          <el-tag :type="mfaEnabled ? 'success' : 'info'" size="small">
-            {{ mfaEnabled ? '已开启' : '未开启' }}
-          </el-tag>
+          <span>修改密码</span>
         </div>
       </template>
-      <p class="muted">
-        开启后登录需要额外输入身份验证器（如 Google Authenticator、Microsoft Authenticator）中的 6 位动态码。
-        管理员账号必须开启。
-      </p>
-      <el-button v-if="!mfaEnabled" type="primary" :icon="Key" :loading="saving" @click="openSetup">
-        开启双因素认证
-      </el-button>
-      <el-button v-else type="danger" plain :icon="Lock" @click="openDisable">关闭双因素认证</el-button>
+      <el-alert
+        v-if="auth.passwordChangeRequired"
+        type="warning"
+        :closable="false"
+        show-icon
+        title="管理员已重置你的密码，请先修改密码后再使用系统"
+        class="tip"
+      />
+      <el-form
+        ref="passwordFormRef"
+        :model="passwordForm"
+        :rules="passwordRules"
+        label-width="96px"
+        class="password-form"
+      >
+        <el-form-item label="当前密码" prop="currentPassword">
+          <el-input
+            v-model="passwordForm.currentPassword"
+            type="password"
+            show-password
+            autocomplete="current-password"
+          />
+        </el-form-item>
+        <el-form-item label="新密码" prop="newPassword">
+          <el-input
+            v-model="passwordForm.newPassword"
+            type="password"
+            show-password
+            autocomplete="new-password"
+            placeholder="至少 12 位，不能包含用户名"
+          />
+        </el-form-item>
+        <el-form-item label="确认新密码" prop="confirmPassword">
+          <el-input
+            v-model="passwordForm.confirmPassword"
+            type="password"
+            show-password
+            autocomplete="new-password"
+          />
+        </el-form-item>
+        <el-form-item>
+          <el-button type="primary" :loading="passwordSaving" @click="submitPassword">保存新密码</el-button>
+          <span class="muted inline-tip">修改成功后，其它设备上的会话会立即失效</span>
+        </el-form-item>
+      </el-form>
     </el-card>
 
     <el-card shadow="never" class="block">
@@ -245,45 +246,6 @@ async function copySecret() {
         </el-table-column>
       </el-table>
     </el-card>
-
-    <el-dialog v-model="setupVisible" title="开启双因素认证" width="460px" destroy-on-close>
-      <div class="setup-body">
-        <p class="muted">用身份验证器扫描二维码；无法扫码时手动输入下方密钥。</p>
-        <canvas ref="canvasRef" class="qr" />
-        <div class="secret-row">
-          <code>{{ setup?.secret }}</code>
-          <el-button link type="primary" @click="copySecret">复制</el-button>
-        </div>
-        <el-form ref="codeRef" :model="codeForm" :rules="codeRules" label-width="88px">
-          <el-form-item label="动态验证码" prop="code">
-            <el-input v-model="codeForm.code" maxlength="6" placeholder="000000" />
-          </el-form-item>
-        </el-form>
-      </div>
-      <template #footer>
-        <div class="dialog-footer">
-          <el-button @click="setupVisible = false">取消</el-button>
-          <el-button type="primary" :loading="saving" @click="confirmEnable">确认开启</el-button>
-        </div>
-      </template>
-    </el-dialog>
-
-    <el-dialog v-model="disableVisible" title="关闭双因素认证" width="420px" destroy-on-close>
-      <el-form :model="disableForm" :rules="disableRules" label-width="88px">
-        <el-form-item label="当前密码" prop="password">
-          <el-input v-model="disableForm.password" type="password" show-password />
-        </el-form-item>
-        <el-form-item label="动态验证码" prop="code">
-          <el-input v-model="disableForm.code" maxlength="6" placeholder="000000" />
-        </el-form-item>
-      </el-form>
-      <template #footer>
-        <div class="dialog-footer">
-          <el-button @click="disableVisible = false">取消</el-button>
-          <el-button type="danger" :loading="saving" @click="confirmDisable">确认关闭</el-button>
-        </div>
-      </template>
-    </el-dialog>
   </div>
 </template>
 
@@ -305,27 +267,16 @@ async function copySecret() {
   margin-right: 6px;
 }
 
-.setup-body {
-  text-align: center;
+.tip {
+  margin-bottom: 14px;
 }
 
-.qr {
-  margin: 8px 0 12px;
+.password-form {
+  max-width: 520px;
 }
 
-.secret-row {
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  gap: 8px;
-  margin-bottom: 16px;
-  word-break: break-all;
-}
-
-.secret-row code {
-  background: #f4f6f9;
-  padding: 6px 10px;
-  border-radius: 6px;
-  font-size: 13px;
+.inline-tip {
+  margin-left: 12px;
+  font-size: 12px;
 }
 </style>

@@ -23,6 +23,9 @@ public interface SysUserRoleMapper {
     @Select("select count(*) from sys_user_role where role_id = #{roleId}")
     long countByRoleId(@Param("roleId") Long roleId);
 
+    @Select("select user_id from sys_user_role where role_id = #{roleId} order by user_id")
+    List<Long> findUserIdsByRoleId(@Param("roleId") Long roleId);
+
     @Select("""
             <script>
             select ur.user_id as userId, r.id as id, r.code as code, r.name as name

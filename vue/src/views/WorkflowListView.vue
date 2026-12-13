@@ -1,12 +1,15 @@
 <script setup lang="ts">
-import { computed, onMounted, ref } from 'vue'
+import { computed, onMounted, reactive, ref } from 'vue'
+import { useRouter } from 'vue-router'
 import { ElMessage, ElMessageBox } from 'element-plus'
-import { disableWorkflow, fetchWorkflow, fetchWorkflows } from '@/api/workflows'
+import { Plus } from '@element-plus/icons-vue'
+import { createVersion, createWorkflow, disableWorkflow, fetchWorkflow, fetchWorkflows } from '@/api/workflows'
 import { useAuthStore } from '@/stores/auth'
 import { useViewportWidth } from '@/composables/useViewportWidth'
-import type { WorkflowDetail, WorkflowSummary } from '@/types'
+import type { FlowPackagePayload, WorkflowDetail, WorkflowSummary } from '@/types'
 
 const auth = useAuthStore()
+const router = useRouter()
 const viewport = useViewportWidth()
 const showMore = computed(() => viewport.value >= 1200)
 
@@ -15,6 +18,15 @@ const rows = ref<WorkflowSummary[]>([])
 const detailVisible = ref(false)
 const detail = ref<WorkflowDetail | null>(null)
 const detailLoading = ref(false)
+
+const createVisible = ref(false)
+const createSaving = ref(false)
+const createForm = reactive<FlowPackagePayload>({
+  code: '',
+  name: '',
+  orderType: 'PURCHASE',
+  description: '',
+})
 
 const typeText: Record<string, string> = {
   PURCHASE: '采购申请',
@@ -83,10 +95,58 @@ async function disable(row: WorkflowSummary) {
 onMounted(() => {
   void load()
 })
+
+function openCreate() {
+  createForm.code = ''
+  createForm.name = ''
+  createForm.orderType = 'PURCHASE'
+  createForm.description = ''
+  createVisible.value = true
+}
+
+async function submitCreate() {
+  if (!createForm.code || !createForm.name) {
+    ElMessage.warning('请填写流程编码与名称')
+    return
+  }
+  createSaving.value = true
+  try {
+    const flowId = await createWorkflow({ ...createForm })
+    const versionId = await createVersion(flowId)
+    createVisible.value = false
+    ElMessage.success('已创建，进入设计')
+    await router.push(`/workflows/versions/${versionId}/design`)
+  } catch (error) {
+    ElMessage.error((error as Error).message)
+  } finally {
+    createSaving.value = false
+  }
+}
+
+async function openDesign(row: WorkflowSummary) {
+  try {
+    const versionId = await createVersion(row.id)
+    await router.push(`/workflows/versions/${versionId}/design`)
+  } catch (error) {
+    ElMessage.error((error as Error).message)
+  }
+}
 </script>
 
 <template>
   <div class="page-card">
+    <div class="table-toolbar">
+      <div class="spacer" />
+      <el-button
+        v-if="auth.hasPerm('workflow:update')"
+        type="primary"
+        :icon="Plus"
+        @click="openCreate"
+      >
+        新建流程
+      </el-button>
+    </div>
+
     <el-table v-loading="loading" :data="rows" border>
       <el-table-column prop="code" label="流程编码" min-width="150" />
       <el-table-column prop="name" label="流程名称" min-width="130" />
@@ -109,8 +169,16 @@ onMounted(() => {
       <el-table-column v-if="showMore" label="发布时间" width="150">
         <template #default="{ row }">{{ formatDateTime(row.publishedAt) }}</template>
       </el-table-column>
-      <el-table-column label="操作" width="130" fixed="right">
+      <el-table-column label="操作" width="180" fixed="right">
         <template #default="{ row }">
+          <el-button
+            v-if="auth.hasPerm('workflow:update')"
+            link
+            type="primary"
+            @click="openDesign(asWorkflow(row))"
+          >
+            设计
+          </el-button>
           <el-button link type="primary" @click="openDetail(asWorkflow(row))">查看</el-button>
           <el-button
             v-if="row.status === 0 && auth.hasPerm('workflow:update')"
@@ -124,7 +192,33 @@ onMounted(() => {
       </el-table-column>
     </el-table>
 
-    <el-drawer v-model="detailVisible" title="流程定义详情" size="520px">
+    <el-dialog v-model="createVisible" title="新建流程" width="480px">
+      <el-form label-width="88px">
+        <el-form-item label="编码">
+          <el-input v-model="createForm.code" placeholder="如 PURCHASE_V2" />
+        </el-form-item>
+        <el-form-item label="名称">
+          <el-input v-model="createForm.name" placeholder="如 采购申请流程" />
+        </el-form-item>
+        <el-form-item label="单据类型">
+          <el-select v-model="createForm.orderType" style="width: 100%">
+            <el-option label="采购申请" value="PURCHASE" />
+            <el-option label="费用报销" value="EXPENSE_REIMBURSEMENT" />
+          </el-select>
+        </el-form-item>
+        <el-form-item label="说明">
+          <el-input v-model="createForm.description" type="textarea" :rows="2" maxlength="255" />
+        </el-form-item>
+      </el-form>
+      <template #footer>
+        <div class="dialog-footer">
+          <el-button @click="createVisible = false">取消</el-button>
+          <el-button type="primary" :loading="createSaving" @click="submitCreate">创建并设计</el-button>
+        </div>
+      </template>
+    </el-dialog>
+
+    <el-drawer v-model="detailVisible" title="流程管理详情" size="520px">
       <div v-loading="detailLoading" class="detail-body">
         <template v-if="detail">
           <el-descriptions :column="1" border>

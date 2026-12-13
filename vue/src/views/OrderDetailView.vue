@@ -4,14 +4,74 @@ import { useRoute, useRouter } from 'vue-router'
 import { ElMessage, ElMessageBox } from 'element-plus'
 import { ArrowLeft } from '@element-plus/icons-vue'
 import { approveOrder, fetchOrder, rejectOrder, withdrawOrder } from '@/api/orders'
-import type { OrderHeaderView } from '@/types'
+import { fetchBudgets } from '@/api/reference'
+import { useViewportWidth } from '@/composables/useViewportWidth'
+import type { OrderHeaderView, RefBudgetView } from '@/types'
 
 const route = useRoute()
 const router = useRouter()
+const viewport = useViewportWidth()
+const showExtra = computed(() => viewport.value >= 1400)
 
 const loading = ref(false)
 const saving = ref(false)
 const order = ref<OrderHeaderView | null>(null)
+const budgets = ref<RefBudgetView[]>([])
+
+const paymentMethodLabels: Record<string, string> = {
+  TRANSFER: '转账',
+  MONTHLY: '月结',
+  PREPAY: '预付',
+  CHECK: '支票',
+  CASH: '现金',
+  OTHER: '其他',
+}
+const urgencyLabels: Record<string, string> = {
+  LOW: '低',
+  NORMAL: '普通',
+  HIGH: '高',
+  URGENT: '加急',
+}
+const purchaseModeLabels: Record<string, string> = {
+  DIRECT: '直接采购',
+  INQUIRY: '询价',
+  TENDER: '招标',
+  FRAMEWORK: '框架协议',
+}
+const expenseCategoryLabels: Record<string, string> = {
+  TRAVEL: '差旅',
+  OFFICE: '办公',
+  ENTERTAIN: '业务招待',
+  TRANSPORT: '交通',
+  OTHER: '其他',
+}
+const reimbursementTypeLabels: Record<string, string> = {
+  PUBLIC: '对公',
+  PRIVATE: '对私',
+}
+
+function labelOf(labels: Record<string, string>, value?: string): string {
+  if (!value) {
+    return '-'
+  }
+  return labels[value] ?? value
+}
+
+function money(value?: number): string {
+  return value == null ? '-' : Number(value).toFixed(2)
+}
+
+const budgetLabel = computed(() => {
+  if (!order.value?.budgetId) {
+    return '-'
+  }
+  const budget = budgets.value.find((item) => item.id === order.value?.budgetId)
+  return budget
+    ? `${budget.periodCode}（总额 ${budget.totalAmount}，已用 ${budget.usedAmount}）`
+    : `#${order.value.budgetId}`
+})
+
+const isExpense = computed(() => order.value?.orderType === 'EXPENSE_REIMBURSEMENT')
 
 const id = computed(() => Number(route.params.id))
 
@@ -71,6 +131,14 @@ async function load() {
     ElMessage.error((error as Error).message)
   } finally {
     loading.value = false
+  }
+}
+
+async function loadBudgets() {
+  try {
+    budgets.value = await fetchBudgets()
+  } catch {
+    budgets.value = []
   }
 }
 
@@ -158,6 +226,7 @@ async function withdraw() {
 
 onMounted(() => {
   void load()
+  void loadBudgets()
 })
 </script>
 
@@ -184,14 +253,18 @@ onMounted(() => {
     </div>
 
     <el-card v-if="order" shadow="never" class="block">
+      <template #header>
+        <span>单据信息</span>
+      </template>
       <el-descriptions :column="2" border>
         <el-descriptions-item label="单号">{{ order.orderNo }}</el-descriptions-item>
         <el-descriptions-item label="类型">{{ orderTypeText(order.orderType) }}</el-descriptions-item>
         <el-descriptions-item label="申请人">{{ order.applicantName }}</el-descriptions-item>
         <el-descriptions-item label="部门">{{ order.deptName || '-' }}</el-descriptions-item>
-        <el-descriptions-item label="金额">
-          {{ order.totalAmount == null ? '-' : order.totalAmount.toFixed(2) }}
-        </el-descriptions-item>
+        <el-descriptions-item label="不含税金额">{{ money(order.amountExTax) }}</el-descriptions-item>
+        <el-descriptions-item label="税额">{{ money(order.taxAmount) }}</el-descriptions-item>
+        <el-descriptions-item label="价税合计">{{ money(order.totalAmount) }}</el-descriptions-item>
+        <el-descriptions-item label="紧急程度">{{ labelOf(urgencyLabels, order.urgency) }}</el-descriptions-item>
         <el-descriptions-item label="进度">
           第 {{ order.currentStep }}/{{ order.totalSteps }} 步
           <span v-if="order.currentApproverName" class="muted">
@@ -200,7 +273,30 @@ onMounted(() => {
         </el-descriptions-item>
         <el-descriptions-item label="提交时间">{{ formatDateTime(order.submittedAt) }}</el-descriptions-item>
         <el-descriptions-item label="结束时间">{{ formatDateTime(order.finishedAt) }}</el-descriptions-item>
-        <el-descriptions-item label="说明" :span="2">{{ order.reason || '-' }}</el-descriptions-item>
+        <el-descriptions-item label="说明">{{ order.reason || '-' }}</el-descriptions-item>
+        <el-descriptions-item label="发票号">{{ order.invoiceNo || '-' }}</el-descriptions-item>
+        <el-descriptions-item label="发票日期">{{ order.invoiceDate || '-' }}</el-descriptions-item>
+        <el-descriptions-item label="付款方式">{{ labelOf(paymentMethodLabels, order.paymentMethod) }}</el-descriptions-item>
+        <el-descriptions-item label="预算">{{ budgetLabel }}</el-descriptions-item>
+        <el-descriptions-item label="成本中心">{{ order.costCenter || '-' }}</el-descriptions-item>
+        <el-descriptions-item label="项目号">{{ order.projectCode || '-' }}</el-descriptions-item>
+        <el-descriptions-item label="关联单号">{{ order.relatedOrderNo || '-' }}</el-descriptions-item>
+        <el-descriptions-item label="附件数量">{{ order.attachmentCount ?? 0 }}</el-descriptions-item>
+        <template v-if="!isExpense">
+          <el-descriptions-item label="供应商">{{ order.vendorName || '-' }}</el-descriptions-item>
+          <el-descriptions-item label="采购方式">{{ labelOf(purchaseModeLabels, order.purchaseMode) }}</el-descriptions-item>
+          <el-descriptions-item label="期望到货">{{ order.expectArrivalDate || '-' }}</el-descriptions-item>
+          <el-descriptions-item label="合同号">{{ order.contractNo || '-' }}</el-descriptions-item>
+          <el-descriptions-item label="付款账期">{{ order.paymentTerms || '-' }}</el-descriptions-item>
+        </template>
+        <template v-else>
+          <el-descriptions-item label="费用类别">{{ labelOf(expenseCategoryLabels, order.expenseCategory) }}</el-descriptions-item>
+          <el-descriptions-item label="费用日期">{{ order.expenseDate || '-' }}</el-descriptions-item>
+          <el-descriptions-item label="收款人">{{ order.payeeName || '-' }}</el-descriptions-item>
+          <el-descriptions-item label="收款账号">{{ order.payeeAccount || '-' }}</el-descriptions-item>
+          <el-descriptions-item label="报销类型">{{ labelOf(reimbursementTypeLabels, order.reimbursementType) }}</el-descriptions-item>
+          <el-descriptions-item label="借款冲销">{{ money(order.loanOffsetAmount) }}</el-descriptions-item>
+        </template>
       </el-descriptions>
     </el-card>
 
@@ -216,11 +312,28 @@ onMounted(() => {
             <div v-if="row.description" class="muted">{{ row.description }}</div>
           </template>
         </el-table-column>
-        <el-table-column prop="quantity" label="数量" width="110" align="right" />
-        <el-table-column label="单价" width="130" align="right">
+        <el-table-column v-if="showExtra" prop="spec" label="规格" width="140">
+          <template #default="{ row }">{{ row.spec || '-' }}</template>
+        </el-table-column>
+        <el-table-column prop="unit" label="单位" width="90">
+          <template #default="{ row }">{{ row.unit || '-' }}</template>
+        </el-table-column>
+        <el-table-column prop="quantity" label="数量" width="100" align="right" />
+        <el-table-column label="单价(不含税)" width="130" align="right">
           <template #default="{ row }">{{ row.unitPrice.toFixed(2) }}</template>
         </el-table-column>
-        <el-table-column label="小计" width="130" align="right">
+        <el-table-column label="税率" width="90" align="right">
+          <template #default="{ row }">
+            {{ row.taxRate == null ? '-' : `${(row.taxRate * 100).toFixed(0)}%` }}
+          </template>
+        </el-table-column>
+        <el-table-column label="不含税" width="120" align="right">
+          <template #default="{ row }">{{ money(row.amountExTax) }}</template>
+        </el-table-column>
+        <el-table-column label="税额" width="110" align="right">
+          <template #default="{ row }">{{ money(row.taxAmount) }}</template>
+        </el-table-column>
+        <el-table-column label="价税合计" width="130" align="right">
           <template #default="{ row }">{{ row.amount.toFixed(2) }}</template>
         </el-table-column>
       </el-table>

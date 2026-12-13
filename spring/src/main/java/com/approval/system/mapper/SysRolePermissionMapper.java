@@ -22,4 +22,10 @@ public interface SysRolePermissionMapper {
 
     @Select("select role_id as roleId, permission_id as permissionId from sys_role_permission order by role_id, permission_id")
     List<RolePermissionRow> findAllRows();
+
+    @Select("select count(*) from sys_role_permission where permission_id = #{permissionId}")
+    long countByPermissionId(@Param("permissionId") Long permissionId);
+
+    @Select("select role_id from sys_role_permission where permission_id = #{permissionId} order by role_id")
+    List<Long> findRoleIdsByPermissionId(@Param("permissionId") Long permissionId);
 }

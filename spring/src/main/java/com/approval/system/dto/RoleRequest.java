@@ -18,6 +18,14 @@ public record RoleRequest(
         @Size(max = 255, message = "备注过长")
         String description,
 
+        Integer status,
+
+        Integer sort,
+
+        String dataScope,
+
+        List<Long> deptIds,
+
         List<Long> permissionIds
 ) {
 }

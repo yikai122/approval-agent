@@ -1,16 +1,13 @@
 package com.approval.system.controller;
 
-import com.approval.audit.AuditService;
+import com.approval.audit.Audit;
 import com.approval.common.ApiResponse;
-import com.approval.security.LoginUser;
 import com.approval.system.dto.DepartmentRequest;
 import com.approval.system.dto.DepartmentView;
 import com.approval.system.service.DepartmentService;
-import jakarta.servlet.http.HttpServletRequest;
 import jakarta.validation.Valid;
 import lombok.RequiredArgsConstructor;
 import org.springframework.security.access.prepost.PreAuthorize;
-import org.springframework.security.core.Authentication;
 import org.springframework.web.bind.annotation.DeleteMapping;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
@@ -28,7 +25,6 @@ import java.util.List;
 public class DepartmentController {
 
     private final DepartmentService departmentService;
-    private final AuditService auditService;
 
     @GetMapping
     @PreAuthorize("hasAnyAuthority('system:dept:list', 'system:user:list')")
@@ -38,46 +34,27 @@ public class DepartmentController {
 
     @PostMapping
     @PreAuthorize("hasAuthority('system:dept:create')")
-    public ApiResponse<Long> create(@Valid @RequestBody DepartmentRequest body,
-                                    Authentication authentication,
-                                    HttpServletRequest request) {
-        Long id = departmentService.create(body);
-        auditService.record("DEPARTMENT_CREATED", "SUCCESS", actorId(authentication),
-                actorName(authentication), "DEPARTMENT", String.valueOf(id), request);
-        return ApiResponse.ok(id);
+    @Audit(eventType = "DEPARTMENT_CREATED", module = "部门管理", action = "新增部门",
+            targetType = "DEPARTMENT", targetId = "#result")
+    public ApiResponse<Long> create(@Valid @RequestBody DepartmentRequest body) {
+        return ApiResponse.ok(departmentService.create(body));
     }
 
     @PutMapping("/{id}")
     @PreAuthorize("hasAuthority('system:dept:update')")
-    public ApiResponse<Void> update(@PathVariable Long id,
-                                    @Valid @RequestBody DepartmentRequest body,
-                                    Authentication authentication,
-                                    HttpServletRequest request) {
+    @Audit(eventType = "DEPARTMENT_UPDATED", module = "部门管理", action = "修改部门",
+            targetType = "DEPARTMENT", targetId = "#id")
+    public ApiResponse<Void> update(@PathVariable Long id, @Valid @RequestBody DepartmentRequest body) {
         departmentService.update(id, body);
-        auditService.record("DEPARTMENT_UPDATED", "SUCCESS", actorId(authentication),
-                actorName(authentication), "DEPARTMENT", String.valueOf(id), request);
         return ApiResponse.ok();
     }
 
     @DeleteMapping("/{id}")
     @PreAuthorize("hasAuthority('system:dept:delete')")
-    public ApiResponse<Void> delete(@PathVariable Long id,
-                                    Authentication authentication,
-                                    HttpServletRequest request) {
+    @Audit(eventType = "DEPARTMENT_DELETED", module = "部门管理", action = "删除部门",
+            targetType = "DEPARTMENT", targetId = "#id")
+    public ApiResponse<Void> delete(@PathVariable Long id) {
         departmentService.delete(id);
-        auditService.record("DEPARTMENT_DELETED", "SUCCESS", actorId(authentication),
-                actorName(authentication), "DEPARTMENT", String.valueOf(id), request);
         return ApiResponse.ok();
-    }
-
-    private Long actorId(Authentication authentication) {
-        return authentication.getPrincipal() instanceof LoginUser user ? user.getId() : null;
-    }
-
-    private String actorName(Authentication authentication) {
-        if (authentication.getPrincipal() instanceof LoginUser user) {
-            return user.getUsername();
-        }
-        return authentication.getName();
     }
 }

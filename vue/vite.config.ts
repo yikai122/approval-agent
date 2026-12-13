@@ -14,6 +14,10 @@ export default defineConfig(({ mode }) => {
     },
     server: {
       port: 5173,
+      watch: {
+        // 编辑器保存时会生成临时目录/文件，Windows 上偶发 EBUSY 会让 Vite 的 watcher 崩溃
+        ignored: ['**/.*.tmpdir/**', '**/*.tmp', '**/.git/**'],
+      },
       proxy: {
         '/api': {
           target: env.VITE_PROXY_TARGET || 'http://127.0.0.1:8080',

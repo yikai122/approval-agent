@@ -4,11 +4,10 @@ import com.approval.approval.dto.OrderActionRequest;
 import com.approval.approval.dto.OrderCreateRequest;
 import com.approval.approval.dto.OrderHeaderView;
 import com.approval.approval.service.OrderApprovalService;
-import com.approval.audit.AuditService;
+import com.approval.audit.Audit;
 import com.approval.common.ApiResponse;
 import com.approval.common.PageResult;
 import com.approval.security.LoginUser;
-import jakarta.servlet.http.HttpServletRequest;
 import jakarta.validation.Valid;
 import lombok.RequiredArgsConstructor;
 import org.springframework.security.access.prepost.PreAuthorize;
@@ -29,71 +28,61 @@ import org.springframework.web.bind.annotation.RestController;
 public class OrderApprovalController {
 
     private final OrderApprovalService orderService;
-    private final AuditService auditService;
 
     @PostMapping
-    @PreAuthorize("hasAuthority('order:create')")
+    @PreAuthorize("hasAuthority('approval:order:create')")
+    @Audit(eventType = "ORDER_CREATED", module = "单据中心", action = "新建单据",
+            targetType = "ORDER", targetId = "#result")
     public ApiResponse<Long> create(@Valid @RequestBody OrderCreateRequest body,
-                                    Authentication authentication,
-                                    HttpServletRequest request) {
+                                    Authentication authentication) {
         LoginUser user = (LoginUser) authentication.getPrincipal();
-        Long id = orderService.create(user, body);
-        auditService.record("ORDER_CREATED", "SUCCESS", user.getId(), user.getUsername(),
-                "ORDER", String.valueOf(id), request);
-        return ApiResponse.ok(id);
+        return ApiResponse.ok(orderService.create(user, body));
     }
 
     @PostMapping("/draft")
-    @PreAuthorize("hasAuthority('order:create')")
+    @PreAuthorize("hasAuthority('approval:order:create')")
+    @Audit(eventType = "ORDER_DRAFT_SAVED", module = "单据中心", action = "保存草稿",
+            targetType = "ORDER", targetId = "#result")
     public ApiResponse<Long> saveDraft(@Valid @RequestBody OrderCreateRequest body,
-                                       Authentication authentication,
-                                       HttpServletRequest request) {
+                                       Authentication authentication) {
         LoginUser user = (LoginUser) authentication.getPrincipal();
-        Long id = orderService.createDraft(user, body);
-        auditService.record("ORDER_DRAFT_SAVED", "SUCCESS", user.getId(), user.getUsername(),
-                "ORDER", String.valueOf(id), request);
-        return ApiResponse.ok(id);
+        return ApiResponse.ok(orderService.createDraft(user, body));
     }
 
     @PutMapping("/{id}/draft")
-    @PreAuthorize("hasAuthority('order:create')")
+    @PreAuthorize("hasAuthority('approval:order:create')")
+    @Audit(eventType = "ORDER_DRAFT_UPDATED", module = "单据中心", action = "更新草稿",
+            targetType = "ORDER", targetId = "#id")
     public ApiResponse<Void> updateDraft(@PathVariable Long id,
                                          @Valid @RequestBody OrderCreateRequest body,
-                                         Authentication authentication,
-                                         HttpServletRequest request) {
+                                         Authentication authentication) {
         LoginUser user = (LoginUser) authentication.getPrincipal();
         orderService.updateDraft(id, user, body);
-        auditService.record("ORDER_DRAFT_UPDATED", "SUCCESS", user.getId(), user.getUsername(),
-                "ORDER", String.valueOf(id), request);
         return ApiResponse.ok();
     }
 
     @PostMapping("/{id}/submit")
-    @PreAuthorize("hasAuthority('order:create')")
-    public ApiResponse<Void> submit(@PathVariable Long id,
-                                    Authentication authentication,
-                                    HttpServletRequest request) {
+    @PreAuthorize("hasAuthority('approval:order:create')")
+    @Audit(eventType = "ORDER_SUBMITTED", module = "单据中心", action = "提交单据",
+            targetType = "ORDER", targetId = "#id")
+    public ApiResponse<Void> submit(@PathVariable Long id, Authentication authentication) {
         LoginUser user = (LoginUser) authentication.getPrincipal();
         orderService.submit(id, user);
-        auditService.record("ORDER_SUBMITTED", "SUCCESS", user.getId(), user.getUsername(),
-                "ORDER", String.valueOf(id), request);
         return ApiResponse.ok();
     }
 
     @DeleteMapping("/{id}")
-    @PreAuthorize("hasAuthority('order:create')")
-    public ApiResponse<Void> delete(@PathVariable Long id,
-                                    Authentication authentication,
-                                    HttpServletRequest request) {
+    @PreAuthorize("hasAuthority('approval:order:create')")
+    @Audit(eventType = "ORDER_DELETED", module = "单据中心", action = "删除单据",
+            targetType = "ORDER", targetId = "#id")
+    public ApiResponse<Void> delete(@PathVariable Long id, Authentication authentication) {
         LoginUser user = (LoginUser) authentication.getPrincipal();
         orderService.deleteDraft(id, user);
-        auditService.record("ORDER_DELETED", "SUCCESS", user.getId(), user.getUsername(),
-                "ORDER", String.valueOf(id), request);
         return ApiResponse.ok();
     }
 
     @GetMapping("/done")
-    @PreAuthorize("hasAuthority('order:view')")
+    @PreAuthorize("hasAuthority('approval:order:view')")
     public ApiResponse<PageResult<OrderHeaderView>> done(
             @RequestParam(defaultValue = "1") long page,
             @RequestParam(defaultValue = "10") long size,
@@ -104,7 +93,7 @@ public class OrderApprovalController {
     }
 
     @GetMapping("/initiated")
-    @PreAuthorize("hasAuthority('order:view')")
+    @PreAuthorize("hasAuthority('approval:order:view')")
     public ApiResponse<PageResult<OrderHeaderView>> initiated(
             @RequestParam(defaultValue = "1") long page,
             @RequestParam(defaultValue = "10") long size,
@@ -117,7 +106,7 @@ public class OrderApprovalController {
     }
 
     @GetMapping
-    @PreAuthorize("hasAuthority('order:view')")
+    @PreAuthorize("hasAuthority('approval:order:view')")
     public ApiResponse<PageResult<OrderHeaderView>> mine(
             @RequestParam(defaultValue = "1") long page,
             @RequestParam(defaultValue = "10") long size,
@@ -130,7 +119,7 @@ public class OrderApprovalController {
     }
 
     @GetMapping("/todo")
-    @PreAuthorize("hasAuthority('order:view')")
+    @PreAuthorize("hasAuthority('approval:order:view')")
     public ApiResponse<PageResult<OrderHeaderView>> todo(
             @RequestParam(defaultValue = "1") long page,
             @RequestParam(defaultValue = "10") long size,
@@ -140,48 +129,57 @@ public class OrderApprovalController {
                 Math.min(Math.max(size, 1), 100)));
     }
 
+    @GetMapping("/all")
+    @PreAuthorize("hasAuthority('approval:order:view')")
+    public ApiResponse<PageResult<OrderHeaderView>> all(
+            @RequestParam(defaultValue = "1") long page,
+            @RequestParam(defaultValue = "10") long size,
+            @RequestParam(required = false) String status,
+            @RequestParam(required = false) String orderType,
+            Authentication authentication) {
+        LoginUser user = (LoginUser) authentication.getPrincipal();
+        return ApiResponse.ok(orderService.pageAll(user, Math.max(page, 1),
+                Math.min(Math.max(size, 1), 100), status, orderType));
+    }
+
     @GetMapping("/{id}")
-    @PreAuthorize("hasAuthority('order:view')")
+    @PreAuthorize("hasAuthority('approval:order:view')")
     public ApiResponse<OrderHeaderView> get(@PathVariable Long id, Authentication authentication) {
         LoginUser user = (LoginUser) authentication.getPrincipal();
         return ApiResponse.ok(orderService.get(id, user));
     }
 
     @PostMapping("/{id}/approve")
-    @PreAuthorize("hasAuthority('order:approve')")
+    @PreAuthorize("hasAuthority('approval:order:approve')")
+    @Audit(eventType = "ORDER_APPROVED", module = "审批中心", action = "审批通过",
+            targetType = "ORDER", targetId = "#id")
     public ApiResponse<Void> approve(@PathVariable Long id,
                                      @Valid @RequestBody(required = false) OrderActionRequest body,
-                                     Authentication authentication,
-                                     HttpServletRequest request) {
+                                     Authentication authentication) {
         LoginUser user = (LoginUser) authentication.getPrincipal();
         orderService.approve(id, user, body == null ? null : body.comment());
-        auditService.record("ORDER_APPROVED", "SUCCESS", user.getId(), user.getUsername(),
-                "ORDER", String.valueOf(id), request);
         return ApiResponse.ok();
     }
 
     @PostMapping("/{id}/reject")
-    @PreAuthorize("hasAuthority('order:approve')")
+    @PreAuthorize("hasAuthority('approval:order:approve')")
+    @Audit(eventType = "ORDER_REJECTED", module = "审批中心", action = "审批驳回",
+            targetType = "ORDER", targetId = "#id")
     public ApiResponse<Void> reject(@PathVariable Long id,
                                     @Valid @RequestBody OrderActionRequest body,
-                                    Authentication authentication,
-                                    HttpServletRequest request) {
+                                    Authentication authentication) {
         LoginUser user = (LoginUser) authentication.getPrincipal();
         orderService.reject(id, user, body.comment());
-        auditService.record("ORDER_REJECTED", "SUCCESS", user.getId(), user.getUsername(),
-                "ORDER", String.valueOf(id), request);
         return ApiResponse.ok();
     }
 
     @PostMapping("/{id}/withdraw")
-    @PreAuthorize("hasAuthority('order:view')")
-    public ApiResponse<Void> withdraw(@PathVariable Long id,
-                                      Authentication authentication,
-                                      HttpServletRequest request) {
+    @PreAuthorize("hasAuthority('approval:order:view')")
+    @Audit(eventType = "ORDER_WITHDRAWN", module = "单据中心", action = "撤回单据",
+            targetType = "ORDER", targetId = "#id")
+    public ApiResponse<Void> withdraw(@PathVariable Long id, Authentication authentication) {
         LoginUser user = (LoginUser) authentication.getPrincipal();
         orderService.withdraw(id, user);
-        auditService.record("ORDER_WITHDRAWN", "SUCCESS", user.getId(), user.getUsername(),
-                "ORDER", String.valueOf(id), request);
         return ApiResponse.ok();
     }
 }
