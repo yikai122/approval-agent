@@ -28,7 +28,7 @@
 | [api.md](./api.md) | 接口路径、方法、请求、响应、错误码 | 是 | 目标契约，待随迁移对齐 |
 | [db-design.md](./db-design.md) | 表、列、索引、约束与迁移规范 | 是 | 生效 |
 | [security.md](./security.md) | 认证、会话、Cookie、密码与权限边界 | 是 | 生效 |
-| [scope/README.md](./scope/README.md) | 六个模块做什么、什么条件才做、什么不做 | 是（范围） | 生效 |
+| [scope/README.md](./scope/README.md) | 七个模块做什么、什么条件才做、什么不做 | 是（范围） | 生效 |
 | [design/README.md](./design/README.md) | 组织、权限、审计、流程定义怎么实现 | 否 | 设计稿 |
 | [ai/README.md](./ai/README.md) | 大模型与 Agent 怎么引入、怎么降级 | 否（设计说明） | 生效 |
 | [adr/README.md](./adr/README.md) | 已拍板的架构决策与后果 | 是（决策） | 生效 |
@@ -57,7 +57,7 @@ docs/
 ├── api.md                 接口契约
 ├── db-design.md           数据契约
 ├── security.md            安全基线（含密码与凭据规则）
-├── scope/                 范围六册
+├── scope/                 范围七册
 ├── design/                设计文档
 ├── ai/                    大模型与 Agent
 ├── adr/                   决策记录
@@ -69,7 +69,7 @@ docs/
 
 - `docs/external/` 已在 `.gitignore` 中忽略，只保留本地，不提交、不推送。
 - 岗位与面试资料（`docs/external/job/`）继续留在外部，不作为工程文档。
-- `docs/external/scope/` 的旧六册按旧包划分，已被 [scope/](./scope/README.md) 取代，只作历史背景。
+- `docs/external/scope/` 的旧册按旧包划分，已被 [scope/](./scope/README.md) 取代，只作历史背景。
 - 外部资料不参与验收；与 `docs/` 冲突时，以 `docs/` 和代码为准。
 
 ## 6 写作规范
