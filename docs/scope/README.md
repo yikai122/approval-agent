@@ -27,8 +27,8 @@
 
 | 分册 | 覆盖能力域 | 对应模块 | 表前缀 | URL 前缀 |
 |---|---|---|---|---|
-| [scope-identity.md](./scope-identity.md) | 登录、验证码锁定、会话、密码、用户、组织、角色权限、数据范围、岗位、登录日志视图、请求安全边界 | `identity` | `sys_*` | `/api/auth`、`/api/users`、`/api/roles`、`/api/depts` |
-| [scope-platform.md](./scope-platform.md) | 审计采集/查询/导出/保留、字典、参数、TraceId、调度与后台任务、通知与消息 | `platform` | `sys_dict_*`、`sys_config`、`sys_audit_log` | `/api/dict`、`/api/config`、`/api/audit` |
+| [scope-identity.md](./scope-identity.md) | 登录、认证因子、验证码锁定、会话、密码、账号生命周期、用户、组织、角色权限、最小权限、数据范围、岗位、登录日志视图、请求安全边界 | `identity` | `sys_*` | `/api/auth`、`/api/users`、`/api/roles`、`/api/depts` |
+| [scope-platform.md](./scope-platform.md) | 审计采集/查询/导出/保留、字典、参数、TraceId、调度与后台任务、通知与消息、时间与时区 | `platform` | `sys_dict_*`、`sys_config`、`sys_audit_log` | `/api/dict`、`/api/config`、`/api/audit` |
 | [scope-masterdata.md](./scope-masterdata.md) | 供应商、预算、政策、发票的引用、校验、同步、变更审计与数据质量 | `masterdata` | `md_*` | `/api/masterdata` |
 | [scope-workflow.md](./scope-workflow.md) | 流程定义与版本、节点与参与者、条件与路由、审批人解析、运行态、终态、并发幂等、审计轨迹 | `workflow` | `wf_*`、`wf_runtime_*` | `/api/workflows` |
 | [scope-order.md](./scope-order.md) | 单据类型、头体金额、草稿提交修订、单号状态、参考数据、预审、可见性、附件、单据审计与时间线 | `order` | `order_*` | `/api/orders` |
