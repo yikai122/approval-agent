@@ -6,7 +6,7 @@
 | 版本 | v1.0 |
 | 日期 | 2026-12-13 |
 | 状态 | 设计稿，待评审后实施；未落地前不得声称已实现 |
-| 上游 | `docs/db-design.md`、`docs/org-design.md` |
+| 上游 | `docs/db-design.md`、`docs/design/org.md` |
 | 下游 | 流程定义管理接口、条件表达式求值、审批人解析改造、配置页 |
 
 > 本文回答“管理员怎么自定义流程、条件怎么配、审批人怎么选、版本怎么管”。表结构以 `docs/db-design.md` 为准；本文只新增两处列变更。借鉴来源与取舍见 [reference-implementations.md](./reference-implementations.md)。

@@ -5,7 +5,7 @@
 | 文档 | 开源参考实现对照（仓内规格） |
 | 版本 | v1.0 |
 | 日期 | 2026-12-13 |
-| 状态 | 调研记录；结论进入 `docs/workflow-config-design.md`，本文不单独定行为 |
+| 状态 | 调研记录；结论进入 `docs/design/workflow-definition.md`，本文不单独定行为 |
 | 取码方式 | 本机临时目录 `%TEMP%\dsh-refs`（不提交仓库） |
 
 > 目的：我们写代码前先对齐成熟实现的**做法**，不凭空发明。本文只记录"谁怎么解决、我们借哪条、为什么不借哪条"，不复制源码进仓库。
@@ -58,7 +58,7 @@ applies_to(doc) = all(
 )
 ```
 
-**我们的做法**：沿用 `docs/workflow-config-design.md` 的 JSON DSL，但把 Frappe 的两条语义固化进去：
+**我们的做法**：沿用 `docs/design/workflow-definition.md` 的 JSON DSL，但把 Frappe 的两条语义固化进去：
 
 1. 字段必须在白名单内，否则保存即拒绝。
 2. 字段缺失 → 该比较为 `false`（不等于"等于 0"）。

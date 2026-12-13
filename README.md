@@ -76,7 +76,7 @@ uv run pytest
 - 公网入口 `app.<domain>`（前端）与 `api.<domain>`（后端），都经公网 Nginx 反代
 - 进程直跑 + systemd，不用 Docker
 - 安全基线见 `docs/security.md`，接口清单见 `docs/api.md`
-- 企业权限基线见 `docs/permission-design.md`，表结构见 `docs/db-design.md`
+- 企业权限基线见 `docs/design/permission.md`，表结构见 `docs/db-design.md`
 - 外部参考（SRS、HLD、DBDD 等）见 `docs/external/README.md`，仅作背景，不是契约
 
 ## 约定

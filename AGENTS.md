@@ -33,10 +33,12 @@ cd agent && uv run pytest
 
 ## 数据流与边界
 
-- **只有 spring 直连数据库**；agent 通过 HTTP 调用 spring，不碰业务库。
+- **只有 spring 直连数据库**；spring 与 agent 通过 HTTP 交互，agent 不碰业务库。
 - 前端只调 spring；不允许前端直连数据库或第三方服务代写业务数据。
-- 认证与授权在 `spring/auth`、`spring/config/SecurityConfig`；业务数据读写只在 `spring/system`。
-- 外部参考文档在 `docs/external/`，只作背景。接口契约以 `docs/api.md` 与代码为准，安全基线以 `docs/security.md` 为准，表结构规范以 `docs/db-design.md` 与已执行的 Flyway 迁移为准。
+- 认证与授权在 `spring/identity`；业务数据读写只在本模块 `service`，跨模块只依赖对方的 `contract` 包。
+- 文档入口见 `docs/README.md`：接口契约以 `docs/api.md` 与代码为准，安全基线以 `docs/security.md` 为准，表结构规范以 `docs/db-design.md` 与已执行的 Flyway 迁移为准，范围见 `docs/scope/`。
+- 大模型与 Agent 设计单独放在 `docs/ai/`；它是增强能力，**不得进入提交与审批主链路**，不可用时必须正常降级、不影响业务功能。
+- 外部参考文档在 `docs/external/`，只作背景，不入库、不作验收。
 
 ## 硬约束
 

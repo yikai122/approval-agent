@@ -6,7 +6,7 @@
 | 版本 | v1.0 |
 | 日期 | 2026-12-13 |
 | 状态 | 设计稿，待评审；未落地前不得声称已实现 |
-| 上游 | `docs/db-design.md`、`docs/org-design.md`、`docs/workflow-config-design.md` |
+| 上游 | `docs/db-design.md`、`docs/design/org.md`、`docs/design/workflow-definition.md` |
 | 触发 | 引入“节点库”后，活动级审批人规则与模板级节点定义出现两套模型 |
 
 > 本文回答“引入节点库后，工作流定义层与运行层怎么重新划分”。只给目标结构与迁移策略，不写实现代码。

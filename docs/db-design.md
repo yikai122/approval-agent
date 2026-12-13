@@ -9,7 +9,7 @@
 | 维护方式 | 表结构变更必须同时改本文件与迁移文件 |
 
 > 本文覆盖当前 V1–V30 已建的 35 张表，以及 4 张仅设计未建的 Agent 表。
-> 身份与权限层的字段扩展与新增表以 [permission-design.md](./permission-design.md) 为设计依据；本文件是字段级规格。
+> 身份与权限层的字段扩展与新增表以 [permission.md](./design/permission.md) 为设计依据；本文件是字段级规格。
 > 表结构以本文与 Flyway 迁移为准；`docs/external/` 下的文档只作本地参考，不随仓库提交。
 
 ## 1 总览

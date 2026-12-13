@@ -9,7 +9,7 @@
 - `code = 0` 表示成功，其余为错误码（400/401/403/404/409/500）。
 - 未登录返回 `401`；无权限返回 `403`；参数错误返回 `400`。
 - 所有写请求（POST/PUT/PATCH/DELETE）必须带 CSRF 头。
-- 标注「（规划）」的接口属于企业权限基线 V25+，当前代码尚未实现；契约以 [permission-design.md](./permission-design.md) 第 8 节为准。
+- 标注「（规划）」的接口属于企业权限基线 V25+，当前代码尚未实现；契约以 [permission.md](./design/permission.md) 第 8 节为准。
 - 下方接口表中的 `order:*` 是当前实现；V29 后统一为 `approval:order:*`，`system:auditlog:list` 改为 `system:auditlog:list`，见文末规划节。
 
 ## 认证
@@ -427,7 +427,7 @@ taxRate/amountExTax/taxAmount/discountAmount/amount`）、
 
 - 原 `order:create` / `order:view` / `order:approve` 已改名为 `approval:order:*`。
 - 原 `system:audit:list` 已改名为 `system:auditlog:list`。
-- 新增 9 个管理码（权限资源、登录日志、在线会话、解锁/重置密码）；V26 已有字典/参数/岗位 12 个；V31 新增审计/登录日志导出 2 个；合计 45 个。完整清单见 [permission-design.md](./permission-design.md) 4.2，前端按钮常量与后端 `@PreAuthorize` 必须同步。
+- 新增 9 个管理码（权限资源、登录日志、在线会话、解锁/重置密码）；V26 已有字典/参数/岗位 12 个；V31 新增审计/登录日志导出 2 个；合计 45 个。完整清单见 [permission.md](./design/permission.md) 4.2，前端按钮常量与后端 `@PreAuthorize` 必须同步。
 
 ## 错误码
 

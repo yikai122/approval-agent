@@ -4,7 +4,7 @@
 > 约束来源：`docs/security.md`（审计最小字段、上线检查清单）、`docs/db-design.md`（`sys_audit_log` 表）、AGENTS.md（Flyway 只增不改、验证必须全绿）。
 > 状态：阶段 0 与阶段 1 已实施；阶段 2 的 CSV 导出已实施，保留清理按“不过度设计”改为运维重置脚本，外发 SPI 未做。本文保留设计论证与实现差异。
 > 权限码说明：本文写于 V24，使用 `system:audit:list`；企业权限基线 V29 起统一为 `system:auditlog:list`，历史表述保留不改。
-> 参考方式：与 `docs/reference-implementations.md` 同规格——只借设计思路，不复制源码。
+> 参考方式：与 `docs/design/reference-implementations.md` 同规格——只借设计思路，不复制源码。
 
 ---
 

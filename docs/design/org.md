@@ -68,7 +68,7 @@
 
 ## 4 角色与权限码
 
-四个角色，复用既有 `sys_permission.code`；权限码清单与资源树以 [permission-design.md](./permission-design.md) 4.2 为准，V29 统一后共 44 个。
+四个角色，复用既有 `sys_permission.code`；权限码清单与资源树以 [permission.md](./permission.md) 4.2 为准，V29 统一后共 44 个。
 
 | 角色编码 | 名称 | 说明 | 状态/数据范围 | 权限码 |
 |---|---|---|---|---|
@@ -77,7 +77,7 @@
 | `FINANCE` | 财务人员 | 处理财务审批节点 | 启用，`ALL` | `approval:order:view`、`approval:order:approve`、`workflow:list` |
 | `STAFF` | 普通员工 | 发起单据、查看本人单据 | 启用，`SELF` | `approval:order:create`、`approval:order:view` |
 
-`ADMIN` 的权限码为 44 个全集，逐条清单见 [permission-design.md](./permission-design.md) 4.2；此处不再重复，避免两处清单漂移。
+`ADMIN` 的权限码为 44 个全集，逐条清单见 [permission.md](./permission.md) 4.2；此处不再重复，避免两处清单漂移。
 
 现有 `USER` 角色已由 V22 并入 `STAFF` 后删除，不再保留。
 
@@ -150,7 +150,7 @@
 
 ## 6 审批人规则映射
 
-> 本节描述的是**默认内置流程**。流程已改为可配置（见 [workflow-config-design.md](./workflow-config-design.md)），管理员可以增删节点、改金额分支、换审批人；下面的链只是初始种子。
+> 本节描述的是**默认内置流程**。流程已改为可配置（见 [workflow-definition.md](./workflow-definition.md)），管理员可以增删节点、改金额分支、换审批人；下面的链只是初始种子。
 
 两条流程的审批链相同，区别只在节点名称与单据类型。
 
@@ -247,7 +247,7 @@ create schema public;
 
 执行后重建顺序：`sys_dept`（种子）→ 启动创建 `admin` → 管理员创建用户并挂角色/岗位 → 回填 `sys_dept.manager_id` → 流程定义（种子）→ 参考数据（如需要）。
 
-> V26+ 新增的 `sys_post`、`sys_user_post`、`sys_role_dept`、`sys_login_log`、`sys_password_history`、`sys_user_session` 也要按“先子表后父表”清空；顺序见 [permission-design.md](./permission-design.md) 第 7 节。
+> V26+ 新增的 `sys_post`、`sys_user_post`、`sys_role_dept`、`sys_login_log`、`sys_password_history`、`sys_user_session` 也要按“先子表后父表”清空；顺序见 [permission.md](./permission.md) 第 7 节。
 
 ### 7.3 脚本归属
 
@@ -255,7 +255,7 @@ create schema public;
 
 ## 8 实施清单
 
-V22 已完成部门与角色种子；下表保留其落地记录。企业权限基线的 V27–V29 见 [permission-design.md](./permission-design.md) 第 7 节，本节不重复迁移细节。
+V22 已完成部门与角色种子；下表保留其落地记录。企业权限基线的 V27–V29 见 [permission.md](./permission.md) 第 7 节，本节不重复迁移细节。
 
 按顺序执行，每步一条迁移或一个脚本，一次提交只做一件事。**顺序很重要**：先完成第 1–5 步的迁移，再执行第 6 步的重置；否则重跑后没有部门、没有角色，应用起不来。
 
@@ -297,8 +297,8 @@ V22 已完成部门与角色种子；下表保留其落地记录。企业权限�
 
 1. 6 个部门的 `code`、`name`、`parent` 与第 3 节一致，`parent_id` 关系构成两级树且无环；V27 后 `ancestors`/`level` 回填正确。
 2. 种子重建后 6 个部门存在且 `manager_id` 为 `NULL`；管理员创建的示例账号，其 `dept_id`、`sys_user_role`、`sys_user_post` 绑定与 5.3 节一致；每部门最多 1 名 `MANAGER`。
-3. 4 个角色的权限码均在 [permission-design.md](./permission-design.md) 4.2 清单内，且每个权限码都能在 `sys_permission` 中查到；`ADMIN` 拥有全部 44 个。
+3. 4 个角色的权限码均在 [permission.md](./permission.md) 4.2 清单内，且每个权限码都能在 `sys_permission` 中查到；`ADMIN` 拥有全部 44 个。
 4. 采购申请与费用报销提交后，第一节点任务落在申请人所在部门的主管；第二节点落在 `FINANCE` 角色可用用户上。
 5. 部门无主管或部门停用时，节点阻断并记录原因，而不是静默回落管理员。
 6. 执行重置并重启后：Flyway 全量重跑成功，6 个部门、4 个角色、44 个权限码存在，`sys_user` 只有启动器创建的 `admin`，其余业务表为空。
-7. 文档内相对链接可解析；与 `docs/db-design.md`、`docs/permission-design.md` 的冲突以"待实施项"标注，不静默改写既有表结构。
+7. 文档内相对链接可解析；与 `docs/db-design.md`、`docs/design/permission.md` 的冲突以"待实施项"标注，不静默改写既有表结构。
