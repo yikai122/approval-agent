@@ -11,6 +11,7 @@
 > 本文覆盖当前 V1–V32 已建的 35 张表，以及 4 张仅设计未建的 Agent 表。
 > 身份与权限层的字段扩展与新增表以 [permission.md](./design/permission.md) 为设计依据；本文件是字段级规格。
 > 表结构以本文与 Flyway 迁移为准；`docs/external/` 下的文档只作本地参考，不随仓库提交。
+> **目标结构**：V33 起单据按类型拆表、workflow/masterdata/agent 表改名；目标结构与迁移批次见 [design/table-refactor.md](./design/table-refactor.md)。本文仍描述已执行的 V1–V32。
 
 ## 1 总览
 

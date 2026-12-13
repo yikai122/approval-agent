@@ -58,10 +58,10 @@ common ← platform ← identity ← workflow ← order ← integration
 | platform | `sys_audit_log`、`sys_dict_*`、`sys_config` | `/api/dict`、`/api/config`、`/api/audit` | `system:dict:*` 等 |
 | masterdata | `approval_ref_*` | `/api/masterdata` | `masterdata:*` |
 | workflow | `workflow_*`、`work_effort_*` | `/api/workflows` | `workflow:*` |
-| order | `order_*` | `/api/orders` | `order:*` |
-| integration | `approval_job`、`approval_agent_*`、`approval_decision`、`approval_trace_event` | `/api/integrations` | 内部调用 |
+| order | `order_po_*`、`order_exp_*` | `/api/orders/{docType}` | `order:po:*`、`order:exp:*` |
+| integration | `agent_job`、`agent_round`、`agent_decision`、`agent_run`、`agent_call`、`agent_trace_event` | `/api/integrations` | 内部调用 |
 
-> 表名以 [db-design.md](./db-design.md) 与已执行迁移为准。若未来要改成 `md_*`、`wf_runtime_*` 等更清晰的前缀，必须先出迁移、再同步本文与 `db-design.md`，不能只改文档。
+> 表名以 [db-design.md](./db-design.md) 与已执行迁移为准；目标结构与迁移批次见 [design/table-refactor.md](./design/table-refactor.md)。单据按类型分表（`order_<docType>_<header|line|revision>`），Agent 表用 `agent_` 前缀而不是 `int_`。
 
 ## 3 Spring Boot 约定
 

@@ -187,20 +187,24 @@
 
 | 方法 | 路径 | 权限 | 说明 |
 |---|---|---|---|
-| POST | `/api/orders/draft` | `approval:order:create` | 新建暂存单据，返回 `id` |
-| PUT | `/api/orders/{id}/draft` | `approval:order:create` | 更新暂存单据（仅申请人、仅 DRAFT） |
-| POST | `/api/orders/{id}/submit` | `approval:order:create` | 提交暂存单据，进入审批流程 |
-| DELETE | `/api/orders/{id}` | `approval:order:create` | 删除暂存或已撤回单据 |
-| POST | `/api/orders` | `approval:order:create` | 直接创建并提交单据（兼容旧调用） |
-| GET | `/api/orders?page=&size=&status=&orderType=` | `approval:order:view` | 我的单据（含暂存），可按类型/状态过滤 |
-| GET | `/api/orders/initiated?page=&size=&status=&orderType=` | `approval:order:view` | 已发起（与“我的单据”同一数据集） |
+| POST | `/api/orders/{docType}/draft` | `approval:order:create` | 新建暂存单据，返回 `id` |
+| PUT | `/api/orders/{docType}/{id}/draft` | `approval:order:create` | 更新暂存单据（仅申请人、仅 DRAFT） |
+| POST | `/api/orders/{docType}/{id}/submit` | `approval:order:create` | 提交暂存单据，进入审批流程 |
+| DELETE | `/api/orders/{docType}/{id}` | `approval:order:create` | 删除暂存或已撤回单据 |
+| POST | `/api/orders/{docType}` | `approval:order:create` | 直接创建并提交单据（兼容旧调用） |
+| GET | `/api/orders?page=&size=&status=&docType=` | `approval:order:view` | 我的单据（含暂存），可按类型/状态过滤 |
+| GET | `/api/orders/initiated?page=&size=&status=&docType=` | `approval:order:view` | 已发起（与“我的单据”同一数据集） |
 | GET | `/api/orders/todo?page=&size=` | `approval:order:view` | 待办：当前轮到我审批 |
 | GET | `/api/orders/done?page=&size=` | `approval:order:view` | 已办：我已处理过的单据 |
-| GET | `/api/orders/all?page=&size=&status=&orderType=` | `approval:order:view` | 全部单据：按当前用户数据范围过滤 |
-| GET | `/api/orders/{id}` | `approval:order:view` | 详情（申请人/审批人/管理员/数据范围内可见） |
-| POST | `/api/orders/{id}/approve` | `approval:order:approve` | 通过 |
-| POST | `/api/orders/{id}/reject` | `approval:order:approve` | 驳回，意见必填 |
-| POST | `/api/orders/{id}/withdraw` | `approval:order:view` | 撤回，仅申请人 |
+| GET | `/api/orders/all?page=&size=&status=&docType=` | `approval:order:view` | 全部单据：按当前用户数据范围过滤 |
+| GET | `/api/orders/{docType}/{id}` | `approval:order:view` | 详情（申请人/审批人/管理员/数据范围内可见） |
+| POST | `/api/orders/{docType}/{id}/approve` | `approval:order:approve` | 通过 |
+| POST | `/api/orders/{docType}/{id}/reject` | `approval:order:approve` | 驳回，意见必填 |
+| POST | `/api/orders/{docType}/{id}/withdraw` | `approval:order:view` | 撤回，仅申请人 |
+
+- `docType` 取 `po`（采购）或 `exp`（报销），对应表 `order_po_*` / `order_exp_*`；请求体里的 `orderType` 仍为 `PURCHASE` / `EXPENSE_REIMBURSEMENT`。
+- 单号前缀按类型：`PO-` / `EXP-`。
+- 跨类型列表查询走 `v_order_document` 视图；详情与写操作必须带 `docType`，避免不同表主键冲突。
 
 创建与暂存共用同一份请求体：
 

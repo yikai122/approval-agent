@@ -15,6 +15,7 @@
 | [0001](./0001-modular-monolith.md) | 保持单 Maven 模块、单部署单元，用包表达模块 | 已采纳 |
 | [0002](./0002-seven-modules.md) | 按 7 个模块划分服务端代码 | 已采纳 |
 | [0003](./0003-spring-modulith.md) | 引入 Spring Modulith 校验模块边界 | 已采纳 |
+| [0004](./0004-table-refactor.md) | 表结构与命名重构：单据按类型分表、统一前缀 | 已采纳 |
 
 ## 模板
 

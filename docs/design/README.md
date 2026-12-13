@@ -18,6 +18,7 @@
 | [workflow-definition.md](./workflow-definition.md) | 流程定义、节点、条件与版本怎么配置 | 设计稿 |
 | [workflow-schema-refactor.md](./workflow-schema-refactor.md) | 定义层与运行层如何重新划分 | 设计稿 |
 | [reference-implementations.md](./reference-implementations.md) | 参考了哪些开源实现、借什么不借什么 | 调研记录 |
+| [table-refactor.md](./table-refactor.md) | 目标表结构、全部表映射与迁移批次 | 目标结构 |
 
 ## 维护规则
 
