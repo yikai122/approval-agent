@@ -2,11 +2,11 @@
 
 | 项目 | 内容 |
 |---|---|
-| 版本 | v1.1 |
+| 版本 | v1.2 |
 | 状态 | 生效 |
 | 作用 | `docs/` 的唯一入口：文档路由、真源边界、写作规范 |
 
-> 当前代码处于 7 模块骨架阶段（见 [module-design.md](./module-design.md)）。契约与设计文档描述**目标状态或迁移前状态**，按模块迁入实现时逐节对齐；接口文档暂不能与运行结果直接对照。
+> 当前代码处于 7 模块骨架阶段（见 [module-design.md](./module-design.md)）。契约文档描述**目标状态或迁移前状态**，按模块迁入实现时逐节对齐；接口文档暂不能与运行结果直接对照。
 
 ## 1 阅读顺序
 
@@ -28,12 +28,11 @@
 | [api.md](./api.md) | 接口路径、方法、请求、响应、错误码 | 是 | 目标契约，待随迁移对齐 |
 | [db-design.md](./db-design.md) | 表、列、索引、约束与迁移规范 | 是 | 生效 |
 | [security.md](./security.md) | 认证、会话、CSRF、密码与权限边界 | 是 | 目标基线 |
-| [scope/README.md](./scope/README.md) | 六个模块做什么、什么条件才做、什么不做 | 是（范围） | 草案 |
+| [scope/README.md](./scope/README.md) | 六个模块做什么、什么条件才做、什么不做 | 是（范围） | 生效 |
 | [design/README.md](./design/README.md) | 组织、权限、审计、流程定义怎么实现 | 否 | 设计稿 |
-| [ai/README.md](./ai/README.md) | 大模型与 Agent 怎么引入、怎么降级 | 否（设计说明） | 草案 |
+| [ai/README.md](./ai/README.md) | 大模型与 Agent 怎么引入、怎么降级 | 否（设计说明） | 生效 |
 | [adr/README.md](./adr/README.md) | 已拍板的架构决策与后果 | 是（决策） | 生效 |
 | [audits/README.md](./audits/README.md) | 历史模块审计结论 | 否 | 历史记录 |
-| [credential-policy.md](./credential-policy.md) | 密码与凭据策略细则 | 否 | 待并入 `security.md` |
 
 ## 3 真源矩阵
 
@@ -57,8 +56,7 @@ docs/
 ├── module-design.md       模块划分
 ├── api.md                 接口契约
 ├── db-design.md           数据契约
-├── security.md            安全基线
-├── credential-policy.md   凭据策略（待并入 security.md）
+├── security.md            安全基线（含密码与凭据规则）
 ├── scope/                 范围六册
 ├── design/                设计文档
 ├── ai/                    大模型与 Agent

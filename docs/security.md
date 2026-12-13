@@ -166,18 +166,23 @@ http
 - 服务端用 `CookieCsrfTokenRepository.withHttpOnlyFalse()` 之外的自定义仓库，或直接用 `CsrfTokenRequestAttributeHandler` + 内存 token；关键是**token 不落 Cookie**。
 - 需要实现 `SpaCsrfTokenRequestHandler`（Spring Security 6 官方方案），否则 BREACH 防护会导致每次请求 token 变化、前端校验失败。
 
-### 3.4 密码
+### 3.4 密码与凭据
 
 - 存储：BCrypt，`strength = 12`（Argon2 亦可，二选一，不要两套并存）。
-- 策略：长度 ≥ 12，禁止常见弱口令表命中，禁止与用户名相同。
+- 长度与字符：12–128 位；允许空格与 Unicode；**不强制**大小写、数字、符号组合。
+- 拒绝规则：常见弱口令、包含用户名（忽略大小写）、全部为同一字符、首尾空白、控制字符、U+FFFD。
+- 用户名：3–32 位，仅字母、数字、下划线、点、中划线。
+- 昵称：去首尾空白，1–32 字符，允许中英文，拒绝控制字符与 U+FFFD。
 - 自助改密：`PUT /api/auth/password`，必须校验当前密码；管理员重置走 `PUT /api/system/users/{id}/password`。
-- 密码历史：`sys_password_history` 保留最近 5 次 BCrypt 哈希，新密码命中历史则拒绝。
-- 强制改密：管理员重置后置 `must_change_password = true`，首次登录只能改密或登出。
+- 密码历史：`sys_password_history` 保留最近 5 次 BCrypt 哈希，新密码命中历史则拒绝；只追加，不保存明文。
+- 强制改密：管理员重置后置 `must_change_password = true`，首次登录只能改密或登出；改密成功后清标记并吊销其它会话。
 - 周期过期：默认不做（遵循 NIST SP 800-63B）；需要合规时再以配置开启 90 天过期。
 - 失败处理：同一账号连续 5 次失败锁定 15 分钟；失败 2 次后要求图形验证码；错误提示统一为「用户名或密码错误」，不区分账号是否存在。
 - 限流：Nginx 按 IP 限流 + 应用层按账号计数，两层都要。
 
-> 状态：密码历史、自助改密、强制改密为 V27/V28 目标；当前仅创建用户与管理员重置密码。
+规则来源：OWASP ASVS 2.1、NIST SP 800-63B；规则集只有 6 条，暂不引入 passay，需要组合配置或多语言错误信息时再评估。
+
+> 状态：密码历史、自助改密、强制改密已落地（V27/V28）；MFA 已由 V30 移出范围。
 
 ### 3.5 双因素认证（已移出范围）
 

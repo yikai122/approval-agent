@@ -4,7 +4,7 @@
 |---|---|
 | 文档编号 | AI-INDEX-001 |
 | 版本 | v1.0 |
-| 状态 | 草案 |
+| 状态 | 生效 |
 | 真源 | 否（设计说明） |
 | 上游 | [architecture.md](../architecture.md) |
 | 更新触发 | 模型接入方式、Agent 职责或降级策略变化 |
@@ -38,12 +38,12 @@ Agent 只做三件事：给出**建议**、附上**证据**、生成**行动草�
 
 | 文档 | 回答的问题 | 状态 |
 |---|---|---|
-| [model-selection.md](./model-selection.md) | 接哪些模型、怎么选、怎么换、怎么降级 | 骨架 |
-| [prompt-design.md](./prompt-design.md) | 提示词怎么组织、输出怎么约束、怎么防注入 | 骨架 |
-| [runtime.md](./runtime.md) | Agent 服务怎么跑、任务怎么流转、超时怎么办 | 骨架 |
-| [tools-rag.md](./tools-rag.md) | 能调用哪些工具、检索什么、权限边界在哪 | 骨架 |
-| [evaluation.md](./evaluation.md) | 怎么评测、怎么回归、成本怎么控 | 骨架 |
-| [integration.md](./integration.md) | spring 与 agent 的调用与回调契约 | 骨架 |
+| [model-selection.md](./model-selection.md) | 接哪些模型、怎么选、怎么换、怎么降级 | 生效 |
+| [prompt-design.md](./prompt-design.md) | 提示词怎么组织、输出怎么约束、怎么防注入 | 生效 |
+| [runtime.md](./runtime.md) | Agent 服务怎么跑、任务怎么流转、超时怎么办 | 生效 |
+| [tools-rag.md](./tools-rag.md) | 能调用哪些工具、检索什么、权限边界在哪 | 生效 |
+| [evaluation.md](./evaluation.md) | 怎么评测、怎么回归、成本怎么控 | 生效 |
+| [integration.md](./integration.md) | spring 与 agent 的调用与回调契约 | 生效 |
 
 ## 5 数据与安全
 
