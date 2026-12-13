@@ -4,12 +4,12 @@
 |---|---|
 | 文档编号 | DESIGN-TABLE-001 |
 | 版本 | v0.1 |
-| 状态 | 目标结构，V33+ 生效 |
+| 状态 | 已生效（V33–V40 迁移已编写） |
 | 真源 | 是（目标表结构） |
 | 上游 | [module-design.md](../module-design.md)、[ADR-0004](../adr/0004-table-refactor.md) |
 | 更新触发 | 表名、归属或分表策略变化 |
 
-> 当前库已执行到 V1–V32，仍是旧表名。本文描述 **V33 起的目标结构**；迁移完成前，`db-design.md` 仍是现状真源。迁移批次见第 5 节。
+> 当前库已执行到 V40，表结构已切换为目标结构。本文保留为目标结构与迁移记录；`db-design.md` 已同步为现状真源。
 
 ## 1 命名规则
 
@@ -147,16 +147,18 @@ variables          jsonb
 
 ## 5 迁移批次
 
-| 批次 | 内容 |
-|---|---|
-| V33 | 建 `order_po_*`、`order_exp_*` 六张表与 `v_order_document` |
-| V34 | 按 `order_type` 从 `order_*` 拆数据写入新表 |
-| V35 | 删 `order_header`、`order_header_change`、`order_item` |
-| V36 | workflow 定义/模板 6 张改名 + 索引/约束改名 |
-| V37 | workflow 运行 4 张改名 + 字段重构（`business_*`） |
-| V38 | masterdata 4 张改名为 `md_*` |
-| V39 | agent 2 张已建改名；4 张未建按 `agent_*` 直接建 |
-| V40 | 删 `sys_password_history`、`sys_user.must_change_password` |
+V33–V40 已在开发库 `approval_dev` 执行成功，schema 版本 v40；迁移文件在 `spring/src/main/resources/db/migration`。
+
+| 批次 | 内容 | 结果 |
+|---|---|---|
+| V33 | 建 `order_po_*`、`order_exp_*` 六张表与 `v_order_document` | 已执行 |
+| V34 | 按 `order_type` 从 `order_*` 拆数据写入新表 | 已执行 |
+| V35 | 删 `order_header`、`order_header_change`、`order_item` | 已执行 |
+| V36 | workflow 定义/模板 6 张改名 + 索引/约束改名 | 已执行 |
+| V37 | workflow 运行 4 张改名 + 字段重构（`business_*`） | 已执行 |
+| V38 | masterdata 4 张改名为 `md_*` | 已执行 |
+| V39 | agent 2 张已建改名；4 张未建按 `agent_*` 直接建 | 已执行 |
+| V40 | 删 `sys_password_history`、`sys_user.must_change_password` | 已执行 |
 
 ## 6 注意事项
 

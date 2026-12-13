@@ -4,6 +4,7 @@
 |---|---|
 | 状态 | 已采纳 |
 | 日期 | 2026-12-13 |
+| 执行 | V33–V40 迁移已编写，随应用启动由 Flyway 执行 |
 | 相关 | [module-design.md](../module-design.md)、[design/table-refactor.md](../design/table-refactor.md) |
 
 ## 背景

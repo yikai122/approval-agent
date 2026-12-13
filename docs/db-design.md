@@ -3,15 +3,15 @@
 | 项目 | 内容 |
 |---|---|
 | 文档 | 数据库设计（仓内规格） |
-| 版本 | v1.3 |
+| 版本 | v2.0 |
 | 日期 | 2026-12-13 |
-| 依据 | `spring/src/main/resources/db/migration` 中当前工作区的 V1–V32 |
+| 依据 | `spring/src/main/resources/db/migration` 中当前工作区的 V1–V40 |
 | 维护方式 | 表结构变更必须同时改本文件与迁移文件 |
 
-> 本文覆盖当前 V1–V32 已建的 35 张表，以及 4 张仅设计未建的 Agent 表。
+> 本文覆盖 V1–V40 已建的 37 张表，以及 4 张仅设计未建的 Agent 表（共 41 张）。
+> 单据按类型分表（`order_po_*` / `order_exp_*`）；workflow、masterdata、Agent 表名已在 V36–V39 切换。
 > 身份与权限层的字段扩展与新增表以 [permission.md](./design/permission.md) 为设计依据；本文件是字段级规格。
 > 表结构以本文与 Flyway 迁移为准；`docs/external/` 下的文档只作本地参考，不随仓库提交。
-> **目标结构**：V33 起单据按类型拆表、workflow/masterdata/agent 表改名；目标结构与迁移批次见 [design/table-refactor.md](./design/table-refactor.md)。本文仍描述已执行的 V1–V32。
 
 ## 1 总览
 
@@ -19,14 +19,15 @@
 
 | 层 | 表 | 数量 | 归属模块 | 职责 |
 |---|---|---|---|---|
-| 身份与权限 | `sys_user`、`sys_dept`、`sys_post`、`sys_role`、`sys_permission`、`sys_user_role`、`sys_user_post`、`sys_role_permission`、`sys_role_dept`、`sys_login_log`、`sys_password_history`、`sys_user_session` | 12 | `identity` | 登录、组织、授权与数据范围 |
+| 身份与权限 | `sys_user`、`sys_dept`、`sys_post`、`sys_role`、`sys_permission`、`sys_user_role`、`sys_user_post`、`sys_role_permission`、`sys_role_dept`、`sys_login_log`、`sys_user_session` | 11 | `identity` | 登录、组织、授权与数据范围 |
 | 基础数据 | `sys_audit_log`、`sys_dict_type`、`sys_dict_data`、`sys_config` | 4 | `platform` | 审计、字典与参数 |
-| 单据 | `order_header`、`order_header_change`、`order_item` | 3 | `order` | 单据身份、修订内容与明细 |
-| 流程定义 | `workflow_package`、`workflow_process`、`workflow_activity`、`workflow_transition` | 4 | `workflow` | 流程模板、版本、节点顺序与流转 |
-| 节点库 | `workflow_node`、`workflow_node_participant` | 2 | `workflow` | 可跨流程复用的节点定义与办理人配置 |
-| 流程运行 | `work_effort`、`work_effort_node`、`work_effort_party_assignment`、`work_effort_status` | 4 | `workflow` | 谁在审什么、走到哪一步、发生过什么 |
-| Agent | `approval_job`、`approval_agent_node_round`（已建）；`approval_decision`、`approval_agent_run`、`approval_agent_call`、`approval_trace_event`（设计未建） | 6 | `integration` | Agent 预审作业、判定、运行与审计 |
-| 参考数据 | `approval_ref_vendor`、`approval_ref_invoice`、`approval_ref_budget`、`approval_ref_policy` | 4 | `masterdata` | 供应商、发票、预算、制度只读参考 |
+| 单据（采购） | `order_po_header`、`order_po_line`、`order_po_revision` | 3 | `order` | 采购申请头、体与修订 |
+| 单据（报销） | `order_exp_header`、`order_exp_line`、`order_exp_revision` | 3 | `order` | 费用报销头、体与修订 |
+| 流程定义 | `workflow_definition`、`workflow_version`、`workflow_version_node`、`workflow_transition` | 4 | `workflow` | 流程定义、版本、节点顺序与流转 |
+| 节点库 | `workflow_node_template`、`workflow_node_rule` | 2 | `workflow` | 可跨流程复用的节点定义与办理人规则 |
+| 流程运行 | `workflow_instance`、`workflow_node_instance`、`workflow_task`、`workflow_action` | 4 | `workflow` | 实例、节点实例、任务与操作流水 |
+| Agent | `agent_job`、`agent_round`（已建）；`agent_decision`、`agent_run`、`agent_call`、`agent_trace_event`（设计未建） | 6 | `integration` | Agent 预审作业、判定、运行与审计 |
+| 主数据 | `md_vendor`、`md_invoice`、`md_budget`、`md_policy` | 4 | `masterdata` | 供应商、发票、预算、制度只读参考 |
 
 ### 1.2 关系图
 
@@ -45,18 +46,20 @@ erDiagram
   sys_role ||--o{ sys_role_dept : "role_id"
   sys_dept ||--o{ sys_role_dept : "dept_id"
   sys_user ||--o{ sys_login_log : "user_id"
-  sys_user ||--o{ sys_password_history : "user_id"
   sys_user ||--o{ sys_user_session : "user_id"
-  order_header ||--o{ order_header_change : "order_id"
-  order_header_change ||--o{ order_item : "change_id"
-  order_header ||--o| work_effort : "order_id"
-  work_effort ||--o{ work_effort_node : "instance_id"
-  work_effort_node ||--o{ work_effort_party_assignment : "node_instance_id"
-  work_effort_party_assignment ||--o{ work_effort_status : "task_id"
-  workflow_package ||--o{ workflow_process : "flow_id"
-  workflow_process ||--o{ workflow_activity : "flow_version_id"
-  workflow_process ||--o{ workflow_transition : "flow_version_id"
-  workflow_activity ||--o{ workflow_transition : "from_node_id"
+  order_po_header ||--o{ order_po_revision : "header_id"
+  order_po_revision ||--o{ order_po_line : "revision_id"
+  order_exp_header ||--o{ order_exp_revision : "header_id"
+  order_exp_revision ||--o{ order_exp_line : "revision_id"
+  order_po_header ||--o| workflow_instance : "business_id（逻辑）"
+  order_exp_header ||--o| workflow_instance : "business_id（逻辑）"
+  workflow_instance ||--o{ workflow_node_instance : "instance_id"
+  workflow_node_instance ||--o{ workflow_task : "node_instance_id"
+  workflow_task ||--o{ workflow_action : "task_id"
+  workflow_definition ||--o{ workflow_version : "flow_id"
+  workflow_version ||--o{ workflow_version_node : "flow_version_id"
+  workflow_version ||--o{ workflow_transition : "flow_version_id"
+  workflow_version_node ||--o{ workflow_transition : "from_node_id"
 ```
 
 ### 1.3 迁移索引
@@ -104,29 +107,29 @@ erDiagram
 
 | 对象 | 约定 | 示例 |
 |---|---|---|
-| 表 | 单数；流程 `workflow_*`、运行 `work_effort*`、单据 `order_*`、系统 `sys_*` | `order_header` |
+| 表 | 单数；单据 `order_<docType>_<part>`、流程 `workflow_*`、主数据 `md_*`、Agent `agent_*`、系统 `sys_*` | `order_po_header` |
 | 主键 | `id`，`BIGINT` 自增 | `id` |
 | 全局标识 | `uuid` | `uuid` |
-| 外键列 | `<entity>_id` | `change_id`、`assignee_user_id` |
+| 外键列 | `<entity>_id` | `header_id`、`revision_id`、`assignee_user_id` |
 | 业务编码 | `code` | `sys_role.code` |
-| 业务单号 | `order_no` | `order_header.order_no` |
-| 版本/轮次 | `version_no`、`round_no`、`attempt_no` | `workflow_process.version_no` |
+| 业务单号 | `order_no` | `order_po_header.order_no` |
+| 版本/轮次 | `version_no`、`round_no`、`attempt_no` | `workflow_version.version_no` |
 | 展示排序 | `"order"`（保留字，SQL 中加引号） | `sys_dept."order"` |
-| 启停 | `smallint status`，0 启用 / 1 停用 | `workflow_package.status` |
-| 运行状态 | 字符串 `status` 或 `state` | `work_effort.current_state` |
+| 启停 | `smallint status`，0 启用 / 1 停用 | `workflow_definition.status` |
+| 运行状态 | 字符串 `status` 或 `state` | `workflow_instance.current_state` |
 | 备注 | `description` | `sys_dept.description` |
 | 审计时间 | `created_time`、`updated_time`、`deleted_time` | — |
 | 运行时间 | `_at` | `started_at`、`finished_at` |
-| 唯一 | `uq_<table>_<fields>` | `uq_order_header_no` |
-| 索引 | `ix_<table>_<fields>` | `ix_work_effort_state_created` |
-| 外键 | `fk_<table>_<field>` | `fk_order_header_applicant_id` |
-| 检查 | `ck_<table>_<field>` | `ck_workflow_process_status` |
+| 唯一 | `uq_<table>_<fields>` | `uq_order_po_header_no` |
+| 索引 | `ix_<table>_<fields>` | `ix_workflow_instance_state_created` |
+| 外键 | `fk_<table>_<field>` | `fk_order_po_header_applicant_id` |
+| 检查 | `ck_<table>_<field>` | `ck_workflow_version_status` |
 
 > 例外：V25/V26 落地的 system 表（`sys_permission`、`sys_post`、`sys_dict_data`）使用 `sort`，不再改为 `"order"`；后续新增的 system 表沿用 `sort`，业务/流程表继续用 `"order"`。
 
 ### 2.2 通用字段
 
-身份与权限层的纯关联表（`sys_user_role`、`sys_user_post`、`sys_role_permission`、`sys_role_dept`）只保留主键与授予信息；日志/凭证/会话表（`sys_login_log`、`sys_password_history`、`sys_user_session`）按各自小节的最小列设计，不做软删除（`sys_user_session` 保留 `uuid` 作为对外 ID）。除此之外的主表都包含：
+身份与权限层的纯关联表（`sys_user_role`、`sys_user_post`、`sys_role_permission`、`sys_role_dept`）只保留主键与授予信息；日志/会话表（`sys_login_log`、`sys_user_session`）按各自小节的最小列设计，不做软删除（`sys_user_session` 保留 `uuid` 作为对外 ID）。除此之外的主表都包含：
 
 | 字段 | 类型 | 约束 | 含义 |
 |---|---|---|---|
@@ -428,19 +431,8 @@ erDiagram
 - 检查：`ck_sys_login_log_result (result in ('SUCCESS','FAILURE'))`
 - 保留：目标 180 天，由定时任务清理（当前未实现）；`approval_app` 撤销 `UPDATE/DELETE`。
 
-#### `sys_password_history`
 
-密码历史（V28 建表）。功能已移出范围，表保留但不再写入。
-
-| 字段 | 类型 | 空 | 说明 |
-|---|---|---|---|
-| `user_id` | `bigint` | 否 | → `sys_user.id`，级联删除 |
-| `password_hash` | `varchar(100)` | 否 | BCrypt 哈希 |
-| `created_time` | `timestamptz` | 否 | 设置时间，默认 `now()` |
-
-- 索引：`ix_sys_password_history_user_time (user_id, created_time desc)`
-- 外键：`fk_sys_password_history_user_id → sys_user.id ON DELETE CASCADE`
-- 保留：每用户最近 5 条，超出由服务层清理；`approval_app` 撤销 `UPDATE/DELETE`。
+密码历史功能移出范围，V40 迁移删除该表，不再保留字段。
 
 #### `sys_user_session`
 
@@ -464,119 +456,80 @@ erDiagram
 - 外键：`fk_sys_user_session_user_id → sys_user.id ON DELETE CASCADE`
 - 说明：登录写入；登出/踢线/改密/权限变更写 `revoked_time`；过期行由定时任务清理。
 
-### 3.2 单据
+### 3.2 单据（按类型分表）
 
-#### `order_header`
+> V33 起单据按类型拆表：`order_po_*`（采购）、`order_exp_*`（报销），V35 删除旧的 `order_header` / `order_header_change` / `order_item`。公共列见 3.2.1，类型差异见 3.2.2–3.2.3，完整 DDL 见迁移 `V33__split_order_tables.sql`。
 
-单据身份与当前状态，内容在修订表。
+#### 3.2.1 公共列
 
-| 字段 | 类型 | 空 | 说明 |
-|---|---|---|---|
-| `order_no` | `varchar(64)` | 否 | 单号，唯一，前缀 `SO` |
-| `order_type` | `varchar(32)` | 否 | `PURCHASE` / `EXPENSE_REIMBURSEMENT` |
-| `document_status` | `varchar(32)` | 否 | 单据生命周期：`DRAFT` / `SUBMITTED` / `RETURNED` / `CLOSED` |
-| `current_change_id` | `bigint` | 是 | 当前生效修订 → `order_header_change.id` |
-| `applicant_id` | `bigint` | 否 | 申请人 → `sys_user.id` |
-| `applicant_name` | `varchar(64)` | 否 | 申请人快照 |
-| `dept_id` | `bigint` | 是 | 申请部门 → `sys_dept.id` |
-| `dept_name` | `varchar(64)` | 是 | 部门快照 |
-| `status` | `varchar(16)` | 否 | 审批结论：`DRAFT` / `PENDING` / `APPROVED` / `REJECTED` / `WITHDRAWN` |
-| `current_step` | `smallint` | 否 | 当前步骤序号（展示缓存） |
-| `total_steps` | `smallint` | 否 | 总步骤数（展示缓存） |
-| `current_approver_id` | `bigint` | 是 | 当前审批人 → `sys_user.id` |
-| `submitted_at` | `timestamptz` | 否 | 提交时间 |
-| `finished_at` | `timestamptz` | 是 | 结束时间 |
+`*_header` 公共列：
 
-- 唯一：`uq_order_header_uuid`、`uq_order_header_no (order_no)`
-- 索引：`ix_order_header_applicant (applicant_id)`、`ix_order_header_status (status)`、`ix_order_header_approver (current_approver_id, status)`，均为部分索引
-- 外键：`fk_order_header_applicant_id`、`fk_order_header_dept_id`、`fk_order_header_current_approver_id`、`fk_order_header_current_change_id`
-- 检查：`ck_order_header_order_type`、`ck_order_header_document_status`
+| 字段 | 类型 | 说明 |
+|---|---|---|
+| `id` / `uuid` | `bigint` / `varchar(36)` | 主键 / 全局标识 |
+| `is_deleted` / `deleted_time` / `deleted_id` | `boolean` / `timestamptz` / `bigint` | 软删除三字段 |
+| `created_time` / `updated_time` | `timestamptz` | 创建 / 更新时间 |
+| `created_id` / `updated_id` | `bigint` | 创建 / 更新人 |
+| `order_no` | `varchar(64)` | 单号，唯一；按类型前缀 `PO-` / `EXP-` |
+| `order_type` | `varchar(32)` | 固定 `PURCHASE` / `EXPENSE_REIMBURSEMENT` |
+| `document_status` | `varchar(32)` | `DRAFT` / `SUBMITTED` / `RETURNED` / `CLOSED` |
+| `status` | `varchar(16)` | `DRAFT` / `PENDING` / `APPROVED` / `REJECTED` / `WITHDRAWN` |
+| `revision_no` | `integer` | 当前修订号 |
+| `applicant_id` / `applicant_name` | `bigint` / `varchar(64)` | 申请人及快照 |
+| `dept_id` / `dept_name` | `bigint` / `varchar(64)` | 部门及快照 |
+| `current_revision_id` | `bigint` | 当前修订 → `*_revision.id` |
+| `current_step` / `total_steps` | `smallint` | 审批步骤展示缓存 |
+| `current_node_code` / `current_approver_id` | `varchar(64)` / `bigint` | 当前节点与审批人缓存 |
+| `currency` / `amount_ex_tax` / `tax_amount` / `amount_total` | `varchar(8)` / `numeric(18,2)` | 当前金额汇总（服务端计算） |
+| `submitted_at` / `finished_at` / `close_reason` | `timestamptz` / `varchar(64)` | 提交、结束与关闭原因 |
 
-#### `order_header_change`
+`*_line` 公共列：`id`、`uuid`、审计列、`header_id`、`revision_id`、`seq_no`、`item_type`、`item_name`、`description`、`quantity`、`unit`、`unit_price`、`tax_rate`、`discount_amount`、`amount_ex_tax`、`tax_amount`、`amount`、`business_fields`。
 
-单据头修订历史，一次打回补充生成一条新记录。
+`*_revision` 公共列：`id`、`uuid`、审计列、`header_id`、`revision_no`、`dept_id`、`dept_name`、`title`、`reason`、`invoice_no`、`invoice_date`、`currency`、`amount_ex_tax`、`tax_amount`、`total_amount`、`budget_id`、`cost_center`、`project_code`、`payment_method`、`urgency`、`attachment_count`、`related_order_no`、`business_fields`、`is_synthetic`、`dataset_version`、`submitted_at`。
 
-| 字段 | 类型 | 空 | 说明 |
-|---|---|---|---|
-| `order_id` | `bigint` | 否 | → `order_header.id` |
-| `change_no` | `integer` | 否 | 修订号，从 1 开始 |
-| `dept_id` | `bigint` | 是 | 修订时的申请部门 → `sys_dept.id` |
-| `dept_name` | `varchar(64)` | 是 | 申请部门名称快照（V17） |
-| `title` | `varchar(255)` | 否 | 标题 |
-| `invoice_no` | `varchar(64)` | 是 | 发票号 |
-| `invoice_date` | `date` | 是 | 发票日期 |
-| `currency` | `varchar(8)` | 否 | 默认 `CNY` |
-| `total_amount` | `numeric(18,2)` | 否 | 价税合计（明细 `amount` 汇总） |
-| `amount_ex_tax` | `numeric(18,2)` | 否 | 不含税金额（明细汇总，V17） |
-| `tax_amount` | `numeric(18,2)` | 否 | 税额（明细汇总，V17） |
-| `reason` | `text` | 是 | 申请事由 |
-| `budget_id` | `bigint` | 是 | → `approval_ref_budget.id`（V17，`on delete set null`） |
-| `cost_center` | `varchar(64)` | 是 | 成本中心/费用归口（V17） |
-| `project_code` | `varchar(64)` | 是 | 项目号（V17） |
-| `payment_method` | `varchar(32)` | 是 | `TRANSFER/MONTHLY/PREPAY/CHECK/CASH/OTHER`（V17） |
-| `urgency` | `varchar(16)` | 否 | `LOW/NORMAL/HIGH/URGENT`，默认 `NORMAL`（V17） |
-| `attachment_count` | `smallint` | 否 | 附件数量，默认 0（V17） |
-| `related_order_no` | `varchar(64)` | 是 | 关联单号：合同号/借款单号（V17） |
-| `vendor_id` | `bigint` | 是 | → `approval_ref_vendor.id`（V16，`on delete set null`） |
-| `vendor_name` | `varchar(255)` | 是 | 供应商名称快照（V17，参考数据改名停用后仍可追溯） |
-| `purchase_mode` | `varchar(32)` | 是 | `DIRECT/INQUIRY/TENDER/FRAMEWORK`（V17） |
-| `expect_arrival_date` | `date` | 是 | 期望到货日期（V17，采购提交必填） |
-| `contract_no` | `varchar(64)` | 是 | 合同号（V17） |
-| `payment_terms` | `varchar(64)` | 是 | 付款账期，如「月结30天」（V17） |
-| `expense_category` | `varchar(32)` | 是 | `TRAVEL/OFFICE/ENTERTAIN/TRANSPORT/OTHER`（V17，报销提交必填） |
-| `expense_date` | `date` | 是 | 费用发生日期（V17，报销提交必填） |
-| `payee_name` | `varchar(64)` | 是 | 收款人（V17，报销提交必填） |
-| `payee_account` | `varchar(64)` | 是 | 收款账号（V17，库内明文、接口只返回 `****` + 后 4 位） |
-| `reimbursement_type` | `varchar(16)` | 是 | `PUBLIC/PRIVATE`（V17） |
-| `loan_offset_amount` | `numeric(18,2)` | 否 | 借款冲销金额，默认 0（V17） |
-| `business_fields` | `jsonb` | 否 | 类型相关的低频扩展字段 |
-| `is_synthetic` | `boolean` | 否 | 是否合成/评测数据 |
-| `dataset_version` | `varchar(32)` | 是 | 数据集版本 |
-| `submitted_at` | `timestamptz` | 否 | 提交时间 |
+#### 3.2.2 采购申请 `order_po_*`
 
-- 唯一：`uq_order_header_change_uuid`、`uq_order_header_change_no (order_id, change_no)`
-- 索引：`ix_order_header_change_dept_submitted (dept_id, submitted_at) where is_deleted = false`、
-  `ix_order_header_change_vendor (vendor_id)`、`ix_order_header_change_budget (budget_id) where is_deleted = false`、
-  `ix_order_header_change_expense (expense_category, expense_date) where is_deleted = false`
-- 外键：`fk_order_header_change_order_id`、`fk_order_header_change_dept_id`、`fk_order_header_change_vendor_id`、
-  `fk_order_header_change_budget_id`
-- 检查：`ck_order_header_change_payment_method`、`ck_order_header_change_urgency`、`ck_order_header_change_purchase_mode`、
-  `ck_order_header_change_expense_category`、`ck_order_header_change_reimbursement_type`、
-  `ck_order_header_change_amount_total (amount_ex_tax + tax_amount = total_amount)`、`ck_order_header_change_non_negative`
+| 表 | 专属列 |
+|---|---|
+| `order_po_revision` | `vendor_id`、`vendor_name`、`purchase_mode`、`expect_arrival_date`、`contract_no`、`payment_terms` |
+| `order_po_line` | `spec`、`category_code`、`material_code`、`asset_flag` |
 
-#### `order_item`
+- 唯一：`uq_order_po_header_no (order_no)`、`uq_order_po_revision_no (header_id, revision_no)`、`uq_order_po_line_seq (revision_id, seq_no)`。
+- 索引：`ix_order_po_header_applicant`、`ix_order_po_header_status`、`ix_order_po_header_approver`、`ix_order_po_revision_header`、`ix_order_po_revision_vendor`、`ix_order_po_revision_budget`、`ix_order_po_line_revision`。
+- 检查：`ck_order_po_header_type`（固定 `PURCHASE`）、金额等式、税率 `[0,1)`、枚举值。
 
-| 字段 | 类型 | 空 | 说明 |
-|---|---|---|---|
-| `change_id` | `bigint` | 否 | → `order_header_change.id`，级联删除 |
-| `seq_no` | `integer` | 否 | 行号 |
-| `item_type` | `varchar(32)` | 否 | 明细类型 |
-| `item_name` | `varchar(255)` | 否 | 名称 |
-| `description` | `text` | 是 | 说明 |
-| `quantity` | `numeric(18,4)` | 否 | 数量，默认 1 |
-| `unit_price` | `numeric(18,2)` | 否 | 不含税单价，默认 0 |
-| `unit` | `varchar(16)` | 是 | 计量单位（V17，采购行提交必填） |
-| `spec` | `varchar(255)` | 是 | 规格型号（V17） |
-| `category_code` | `varchar(64)` | 是 | 物料类目 / 费用科目（V17） |
-| `material_code` | `varchar(64)` | 是 | 物料编码（V17，采购） |
-| `tax_rate` | `numeric(6,4)` | 否 | 税率，`[0,1)`，0.13 表示 13%（V17） |
-| `amount_ex_tax` | `numeric(18,2)` | 否 | 不含税金额 = 数量 × 单价 - 折扣（V17） |
-| `tax_amount` | `numeric(18,2)` | 否 | 税额 = 不含税金额 × 税率（V17） |
-| `discount_amount` | `numeric(18,2)` | 否 | 折扣金额，按不含税口径扣减（V17） |
-| `amount` | `numeric(18,2)` | 否 | 价税合计 = 不含税 + 税额 |
-| `asset_flag` | `boolean` | 否 | 是否固定资产，默认 false（V17，采购） |
-| `expense_date` | `date` | 是 | 行级费用发生日期（V17，报销） |
-| `business_fields` | `jsonb` | 否 | 扩展字段 |
+#### 3.2.3 费用报销 `order_exp_*`
 
-- 唯一：`uq_order_item_uuid`、`uq_order_item_seq_no (change_id, seq_no)`
-- 索引：`ix_order_item_category (category_code) where is_deleted = false`
-- 外键：`fk_order_item_change_id → order_header_change.id ON DELETE CASCADE`
-- 检查：`ck_order_item_tax_rate (tax_rate >= 0 and tax_rate < 1)`、
-  `ck_order_item_amount_total (amount_ex_tax + tax_amount = amount)`、`ck_order_item_non_negative`
+| 表 | 专属列 |
+|---|---|
+| `order_exp_revision` | `expense_category`、`expense_date`、`payee_name`、`payee_account`、`reimbursement_type`、`loan_offset_amount` |
+| `order_exp_line` | `expense_date`、`category_code` |
 
-### 3.3 流程定义
+- 唯一、索引、检查与采购同构，前缀改为 `order_exp_`。
+- `payee_account` 库内完整、接口返回掩码，不记录日志。
 
-#### `workflow_package`
+#### 3.2.4 跨类型视图
+
+```sql
+create view v_order_document as
+select 'PO'::varchar(8) as doc_type, id, uuid, order_no, status, document_status,
+       applicant_id, dept_id, amount_total, current_node_code, current_approver_id,
+       submitted_at, created_time
+from order_po_header where is_deleted = false
+union all
+select 'EXP'::varchar(8), id, uuid, order_no, status, document_status,
+       applicant_id, dept_id, amount_total, current_node_code, current_approver_id,
+       submitted_at, created_time
+from order_exp_header where is_deleted = false;
+```
+
+- 列表、统计走视图；详情与写操作按 `docType` 路由到具体表。
+- 流程运行态通过 `workflow_instance.business_type + business_id` 关联，不建外键。
+### 3.3 流程定义（V36 改名）
+
+> 表名已切换：`workflow_definition → workflow_definition`、`workflow_version → workflow_version`、`workflow_version_node → workflow_version_node`、`workflow_node_template → workflow_node_template_template`、`workflow_node_template_rule → workflow_node_template_rule`。下列字段沿用原结构。
+
+#### `workflow_definition`
 
 流程主定义，按单据类型唯一启用。
 
@@ -588,53 +541,53 @@ erDiagram
 | `status` | `smallint` | 否 | 0 启用 / 1 停用 |
 | `description` | `text` | 是 | 说明 |
 
-- 唯一：`uq_workflow_package_uuid`、`uq_workflow_package_code`
-- 索引：`ix_workflow_package_status (status) where is_deleted = false`
-- 外键：`fk_workflow_package_created_id`、`fk_workflow_package_updated_id → sys_user.id`
-- 检查：`ck_workflow_package_order_type`
+- 唯一：`uq_workflow_definition_uuid`、`uq_workflow_definition_code`
+- 索引：`ix_workflow_definition_status (status) where is_deleted = false`
+- 外键：`fk_workflow_definition_created_id`、`fk_workflow_definition_updated_id → sys_user.id`
+- 检查：`ck_workflow_definition_order_type`
 
-#### `workflow_process`
+#### `workflow_version`
 
 流程版本，发布后只读。
 
 | 字段 | 类型 | 空 | 说明 |
 |---|---|---|---|
-| `flow_id` | `bigint` | 否 | → `workflow_package.id` |
+| `flow_id` | `bigint` | 否 | → `workflow_definition.id` |
 | `version_no` | `integer` | 否 | 版本号，从 1 开始 |
 | `status` | `varchar(32)` | 否 | `DRAFT` / `PUBLISHED` / `DISABLED` |
 | `start_node_code` | `varchar(64)` | 否 | 起点节点编码 |
 | `definition_snapshot` | `jsonb` | 否 | 发布时的完整定义快照 |
 | `published_at` | `timestamptz` | 是 | 发布时间 |
 
-- 唯一：`uq_workflow_process_uuid`、`uq_workflow_process_no (flow_id, version_no)`
-- 索引：`ix_workflow_process_status`
-- 外键：`fk_workflow_process_flow_id`
-- 检查：`ck_workflow_process_status`
+- 唯一：`uq_workflow_version_uuid`、`uq_workflow_version_no (flow_id, version_no)`
+- 索引：`ix_workflow_version_status`
+- 外键：`fk_workflow_version_flow_id`
+- 检查：`ck_workflow_version_status`
 
-#### `workflow_activity`
+#### `workflow_version_node`
 
 | 字段 | 类型 | 空 | 说明 |
 |---|---|---|---|
-| `flow_version_id` | `bigint` | 否 | → `workflow_process.id` |
-| `node_id` | `bigint` | 是 | → `workflow_node.id`；`node_type = NODE` 时必填，`SUBMIT`/`END` 为空 |
+| `flow_version_id` | `bigint` | 否 | → `workflow_version.id` |
+| `node_id` | `bigint` | 是 | → `workflow_node_template.id`；`node_type = NODE` 时必填，`SUBMIT`/`END` 为空 |
 | `node_code` | `varchar(64)` | 否 | 节点编码 |
 | `node_type` | `varchar(32)` | 否 | `SUBMIT` / `AGENT` / `MANUAL_APPROVAL` / `END` |
 | `name` | `varchar(128)` | 否 | 节点名称 |
 | `"order"` | `integer` | 否 | 展示顺序 |
 | `config` | `jsonb` | 否 | 节点配置 |
 
-- 唯一：`uq_workflow_activity_uuid`、`uq_workflow_activity_code (flow_version_id, node_code)`
-- 索引：`ix_workflow_activity_flow_order (flow_version_id, "order") where is_deleted = false`
-- 外键：`fk_workflow_activity_flow_version_id`
-- 检查：`ck_workflow_activity_node_type`
+- 唯一：`uq_workflow_version_node_uuid`、`uq_workflow_version_node_code (flow_version_id, node_code)`
+- 索引：`ix_workflow_version_node_flow_order (flow_version_id, "order") where is_deleted = false`
+- 外键：`fk_workflow_version_node_flow_version_id`
+- 检查：`ck_workflow_version_node_node_type`
 
 #### `workflow_transition`
 
 | 字段 | 类型 | 空 | 说明 |
 |---|---|---|---|
-| `flow_version_id` | `bigint` | 否 | → `workflow_process.id` |
-| `from_node_id` | `bigint` | 否 | → `workflow_activity.id` |
-| `to_node_id` | `bigint` | 否 | → `workflow_activity.id` |
+| `flow_version_id` | `bigint` | 否 | → `workflow_version.id` |
+| `from_node_id` | `bigint` | 否 | → `workflow_version_node.id` |
+| `to_node_id` | `bigint` | 否 | → `workflow_version_node.id` |
 | `condition_type` | `varchar(32)` | 否 | 条件类型 |
 | `condition_expr` | `jsonb` | 是 | 条件表达式 |
 | `priority` | `integer` | 否 | 同起点内的匹配顺序 |
@@ -646,14 +599,14 @@ erDiagram
 
 #### `workflow_participant`（V21 已删除）
 
-> 办理人统一在 `workflow_node_participant` 配置；本表已随 V21 删除，以下字段仅作历史记录。
+> 办理人统一在 `workflow_node_template_rule` 配置；本表已随 V21 删除，以下字段仅作历史记录。
 
 节点审批人规则。
 
 | 字段 | 类型 | 空 | 说明 |
 |---|---|---|---|
-| `flow_version_id` | `bigint` | 否 | → `workflow_process.id` |
-| `node_definition_id` | `bigint` | 否 | → `workflow_activity.id` |
+| `flow_version_id` | `bigint` | 否 | → `workflow_version.id` |
+| `node_definition_id` | `bigint` | 否 | → `workflow_version_node.id` |
 | `rule_type` | `varchar(32)` | 否 | `USER` / `ROLE` / `DEPT` / `FALLBACK` |
 | `source_id` | `bigint` | 是 | 按 `rule_type` 解释的对象 ID |
 | `fallback_config` | `jsonb` | 是 | 兜底配置 |
@@ -665,7 +618,7 @@ erDiagram
 - 外键：`fk_workflow_participant_flow_version_id`、`fk_workflow_participant_node_definition_id`；`source_id` 是多态引用，无外键
 - 检查：`ck_workflow_participant_rule_type`
 
-#### `workflow_node`（V19 新增）
+#### `workflow_node_template_template`（V19 新增）
 
 节点库：可跨流程复用的节点定义。
 
@@ -678,18 +631,18 @@ erDiagram
 | `config` | `jsonb` | 否 | 执行者配置；Agent 节点在 `config.agent` 内存 profile、模型、Prompt 版本、工具白名单、预算与 `canApprove` |
 | `status` | `smallint` | 否 | 0 启用 / 1 停用 |
 
-- 唯一：`uq_workflow_node_uuid`、`uq_workflow_node_code (code) where is_deleted = false`
-- 索引：`ix_workflow_node_executor_status (executor_type, status) where is_deleted = false`
-- 检查：`ck_workflow_node_executor (executor_type in ('MANUAL','AGENT'))`
+- 唯一：`uq_workflow_node_template_uuid`、`uq_workflow_node_template_code (code) where is_deleted = false`
+- 索引：`ix_workflow_node_template_executor_status (executor_type, status) where is_deleted = false`
+- 检查：`ck_workflow_node_template_executor (executor_type in ('MANUAL','AGENT'))`
 - 说明：开始/结束节点不进库，它们是流程标记，不是可复用节点。
 
-#### `workflow_node_participant`（V19 新增）
+#### `workflow_node_template_rule`（V19 新增）
 
 人工节点的办理人配置：选人或选部门。
 
 | 字段 | 类型 | 空 | 说明 |
 |---|---|---|---|
-| `node_id` | `bigint` | 否 | → `workflow_node.id` |
+| `node_id` | `bigint` | 否 | → `workflow_node_template.id` |
 | `rule_type` | `varchar(16)` | 否 | `USER` / `DEPT` / `ROLE` |
 | `source_id` | `bigint` | 是 | `USER → sys_user.id`；`DEPT → sys_dept.id`（为空表示申请人所在部门） |
 | `dept_scope` | `varchar(16)` | 否 | `MANAGER` / `ALL`，仅 `DEPT` 有意义 |
@@ -697,76 +650,78 @@ erDiagram
 | `priority` | `integer` | 否 | 规则顺序 |
 | `status` | `smallint` | 否 | 0 启用 / 1 停用 |
 
-- 唯一：`uq_workflow_node_participant_uuid`、`uq_workflow_node_participant_rule (node_id, rule_type, coalesce(source_id, 0)) where is_deleted = false`
-- 索引：`ix_workflow_node_participant_node_priority (node_id, priority) where is_deleted = false`
-- 检查：`ck_workflow_node_participant_rule_type`、`ck_workflow_node_participant_dept_scope`
+- 唯一：`uq_workflow_node_template_rule_uuid`、`uq_workflow_node_template_rule_rule (node_id, rule_type, coalesce(source_id, 0)) where is_deleted = false`
+- 索引：`ix_workflow_node_template_rule_node_priority (node_id, priority) where is_deleted = false`
+- 检查：`ck_workflow_node_template_rule_rule_type`、`ck_workflow_node_template_rule_dept_scope`
 
-> `workflow_participant`（活动级审批人规则）已在 **V21 删除**：办理人统一在 `workflow_node_participant` 配置。
+> `workflow_participant`（活动级审批人规则）已在 **V21 删除**：办理人统一在 `workflow_node_template_rule` 配置。
 
-### 3.4 流程运行
+### 3.4 流程运行（V37 改名 + 解耦）
 
-#### `work_effort`
+> 表名与字段已切换：`work_effort → workflow_instance`、`work_effort_node → workflow_node_instance`、`work_effort_party_assignment → workflow_task`、`work_effort_status → workflow_action`；实例改用 `business_type` / `business_id` / `business_version`，不再外键单据表。
 
-一次流程运行，一单最多一个实例。
+#### `workflow_instance`
+
+一次流程运行，一条业务单据最多一个实例。
 
 | 字段 | 类型 | 空 | 说明 |
 |---|---|---|---|
-| `order_id` | `bigint` | 否 | → `order_header.id` |
-| `flow_version_id` | `bigint` | 是 | → `workflow_process.id` |
+| `flow_version_id` | `bigint` | 是 | → `workflow_version.id` |
 | `flow_code` | `varchar(64)` | 否 | 流程编码快照 |
 | `flow_version_no` | `integer` | 否 | 版本号快照 |
 | `flow_definition_snapshot` | `jsonb` | 否 | 发起时锁定的定义快照 |
+| `business_type` | `varchar(32)` | 否 | `PO` / `EXP` |
+| `business_id` | `bigint` | 否 | 单据头 ID，逻辑引用，无外键 |
+| `business_version` | `bigint` | 否 | 单据修订号 |
 | `current_state` | `varchar(32)` | 否 | `PENDING` / `APPROVED` / `REJECTED` / `WITHDRAWN` |
-| `current_node_instance_id` | `bigint` | 是 | → `work_effort_node.id` |
+| `current_node_instance_id` | `bigint` | 是 | → `workflow_node_instance.id` |
 | `state_version` | `integer` | 否 | 并发控制版本 |
 | `current_node_code` | `varchar(64)` | 是 | 当前节点编码（展示缓存） |
-| `current_change_id` | `bigint` | 是 | 当前审批的修订 → `order_header_change.id` |
 | `round_no` | `integer` | 否 | 当前轮次 |
 | `deadline_at` | `timestamptz` | 是 | 超时时间 |
 | `terminal_reason` | `varchar(64)` | 是 | 终态原因 |
-| `variables` | `jsonb` | 否 | 运行变量 |
+| `variables` | `jsonb` | 否 | 运行变量（条件求值白名单） |
 | `started_at` | `timestamptz` | 否 | 开始时间 |
 | `closed_at` | `timestamptz` | 是 | 结束时间 |
 
-- 唯一：`uq_work_effort_uuid`、`uq_work_effort_order (order_id)`
-- 索引：`ix_work_effort_state_created (current_state, created_time)`、`ix_work_effort_current_node (current_node_instance_id)`
-- 外键：`fk_work_effort_order_id`、`fk_work_effort_flow_version_id`、`fk_work_effort_current_node_instance_id`、`fk_work_effort_current_change_id`
+- 唯一：`uq_workflow_instance_uuid`、`uq_workflow_instance_business (business_type, business_id)`。
+- 索引：`ix_workflow_instance_state_created (current_state, created_time)`、`ix_workflow_instance_current_node (current_node_instance_id)`、`ix_workflow_instance_business (business_type, business_id)`。
+- 外键：`fk_workflow_instance_flow_version_id`、`fk_workflow_instance_current_node_instance_id`。
 
-#### `work_effort_node`
+#### `workflow_node_instance`
 
 节点实例，按轮次可重复。
 
 | 字段 | 类型 | 空 | 说明 |
 |---|---|---|---|
-| `instance_id` | `bigint` | 否 | → `work_effort.id` |
-| `flow_version_id` | `bigint` | 是 | → `workflow_process.id` |
+| `instance_id` | `bigint` | 否 | → `workflow_instance.id` |
+| `flow_version_id` | `bigint` | 是 | → `workflow_version.id` |
 | `flow_version_no` | `integer` | 否 | 版本号快照 |
-| `node_definition_id` | `bigint` | 是 | → `workflow_activity.id` |
+| `node_definition_id` | `bigint` | 是 | → `workflow_version_node.id` |
 | `node_code` | `varchar(64)` | 否 | 节点编码快照 |
 | `node_type` | `varchar(32)` | 否 | 节点类型快照 |
 | `node_name` | `varchar(64)` | 否 | 节点名称快照 |
 | `node_order` | `integer` | 否 | 节点顺序 |
-| `change_id` | `bigint` | 否 | 本次审批的修订 → `order_header_change.id` |
+| `business_version` | `bigint` | 否 | 本次审批的单据修订号 |
 | `round_no` | `integer` | 否 | 轮次 |
 | `completion_mode` | `varchar(16)` | 否 | 默认 `ANY` |
 | `state` | `varchar(32)` | 否 | `WAITING` / `RUNNING` / `COMPLETED` / `FAILED` / `SKIPPED` |
-| `started_at` | `timestamptz` | 是 | 开始时间 |
-| `finished_at` | `timestamptz` | 是 | 结束时间 |
+| `started_at` / `finished_at` | `timestamptz` | 是 | 开始 / 结束时间 |
 | `result_summary` | `jsonb` | 是 | 节点结果摘要 |
 
-- 唯一：`uq_work_effort_node_uuid`、`uq_work_effort_node_instance_code_round (instance_id, node_code, round_no) where is_deleted = false`（V18 已补，见 5.1）
-- 索引：`ix_work_effort_node_instance_round (instance_id, round_no, id)`、`ix_work_effort_node_state_created (state, created_time)`
-- 外键：`fk_work_effort_node_instance_id`、`fk_work_effort_node_flow_version_id`、`fk_work_effort_node_node_definition_id`、`fk_work_effort_node_change_id`
+- 唯一：`uq_workflow_node_instance_uuid`、`uq_workflow_node_instance_code_round (instance_id, node_code, round_no) where is_deleted = false`。
+- 索引：`ix_workflow_node_instance_round (instance_id, round_no, id)`、`ix_workflow_node_instance_state_created (state, created_time)`。
+- 外键：`fk_workflow_node_instance_instance_id`、`fk_workflow_node_instance_flow_version_id`、`fk_workflow_node_instance_node_definition_id`。
 
-#### `work_effort_party_assignment`
+#### `workflow_task`
 
 人工待办，一个节点可展开多条人员任务。
 
 | 字段 | 类型 | 空 | 说明 |
 |---|---|---|---|
-| `instance_id` | `bigint` | 否 | → `work_effort.id` |
-| `node_instance_id` | `bigint` | 否 | → `work_effort_node.id` |
-| `change_id` | `bigint` | 否 | → `order_header_change.id` |
+| `instance_id` | `bigint` | 否 | → `workflow_instance.id` |
+| `node_instance_id` | `bigint` | 否 | → `workflow_node_instance.id` |
+| `business_version` | `bigint` | 否 | 单据修订号 |
 | `decision_id` | `bigint` | 是 | Agent 判定，逻辑引用，无外键 |
 | `creation_reason` | `varchar(32)` | 否 | 任务生成原因 |
 | `handoff_summary` | `varchar(255)` | 否 | 交接摘要 |
@@ -776,25 +731,26 @@ erDiagram
 | `assignee_user_id` | `bigint` | 否 | → `sys_user.id` |
 | `assignee_name` | `varchar(64)` | 否 | 处理人快照 |
 | `assignee_snapshot` | `jsonb` | 否 | 处理人完整快照 |
-| `status` | `varchar(32)` | 否 | `PENDING` / `DONE` / `CLOSED`（`RETURNED` 预留） |
+| `status` | `varchar(32)` | 否 | `PENDING` / `DONE` / `CLOSED` |
 | `close_reason` | `varchar(32)` | 是 | 关闭原因 |
 | `action_version` | `integer` | 否 | 并发控制版本 |
+| `due_at` | `timestamptz` | 是 | 到期时间（V37 新增） |
 | `completed_at` | `timestamptz` | 是 | 完成时间 |
 
-- 唯一：`uq_work_effort_party_assignment_uuid`、`uq_work_effort_party_assignment_assignee (node_instance_id, assignee_user_id)`
-- 索引：`ix_work_effort_party_assignment_assignee_status (assignee_user_id, status, created_time)`、`_instance_round (instance_id, round_no)`、`_node_status (node_instance_id, status)`
-- 外键：`fk_work_effort_party_assignment_instance_id`、`_node_instance_id`、`_change_id`、`_assignee_user_id`
+- 唯一：`uq_workflow_task_uuid`、`uq_workflow_task_assignee (node_instance_id, assignee_user_id)`。
+- 索引：`ix_workflow_task_assignee_status (assignee_user_id, status, created_time)`、`ix_workflow_task_instance_round (instance_id, round_no)`、`ix_workflow_task_node_status (node_instance_id, status)`。
+- 外键：`fk_workflow_task_instance_id`、`fk_workflow_task_node_instance_id`、`fk_workflow_task_assignee_user_id`。
 
-#### `work_effort_status`
+#### `workflow_action`
 
 操作流水，只追加。
 
 | 字段 | 类型 | 空 | 说明 |
 |---|---|---|---|
-| `instance_id` | `bigint` | 否 | → `work_effort.id` |
-| `node_instance_id` | `bigint` | 是 | → `work_effort_node.id` |
-| `task_id` | `bigint` | 是 | → `work_effort_party_assignment.id` |
-| `change_id` | `bigint` | 否 | → `order_header_change.id` |
+| `instance_id` | `bigint` | 否 | → `workflow_instance.id` |
+| `node_instance_id` | `bigint` | 是 | → `workflow_node_instance.id` |
+| `task_id` | `bigint` | 是 | → `workflow_task.id` |
+| `business_version` | `bigint` | 否 | 单据修订号 |
 | `actor_type` | `varchar(16)` | 否 | `USER` / `AGENT` / `SYSTEM` |
 | `actor_id` | `varchar(64)` | 是 | 多态主体 ID |
 | `operator_user_id` | `bigint` | 是 | 实际操作人 → `sys_user.id` |
@@ -802,19 +758,21 @@ erDiagram
 | `draft_ref` | `varchar(64)` | 是 | 草稿引用 |
 | `action_type` | `varchar(64)` | 否 | 动作类型，如 `SUBMIT`、`APPROVE` |
 | `opinion` | `text` | 是 | 意见 |
-| `from_state` | `varchar(32)` | 是 | 动作前状态 |
-| `to_state` | `varchar(32)` | 是 | 动作后状态 |
+| `from_state` / `to_state` | `varchar(32)` | 是 | 动作前后状态 |
+| `reason_code` | `varchar(32)` | 是 | 原因码（V37 新增） |
 | `idempotency_key` | `varchar(128)` | 否 | 幂等键 |
 
-- 唯一：`uq_work_effort_status_uuid`、`uq_work_effort_status_idem (idempotency_key)`
-- 索引：`ix_work_effort_status_instance_created (instance_id, created_time)`
-- 外键：`fk_work_effort_status_instance_id`、`_node_instance_id`、`_task_id`、`_change_id`、`_operator_user_id`
+- 唯一：`uq_workflow_action_uuid`、`uq_workflow_action_idem (idempotency_key)`。
+- 索引：`ix_workflow_action_instance_created (instance_id, created_time)`。
+- 外键：`fk_workflow_action_instance_id`、`fk_workflow_action_node_instance_id`、`fk_workflow_action_task_id`、`fk_workflow_action_operator_user_id`。
 
-### 3.5 参考数据
+### 3.5 主数据（V38 改名 md_*）
+
+> `approval_ref_* → md_*`，字段不变。
 
 只读参考层，应用不写；数据由导入脚本按快照写入。4 张表均继承公共字段（`id`、`uuid`、`is_deleted`、`created_time`、`updated_time`、`deleted_time`、`created_id`、`updated_id`、`deleted_id`）。
 
-#### `approval_ref_vendor`
+#### `md_vendor`
 
 | 字段 | 类型 | 空 | 说明 |
 |---|---|---|---|
@@ -828,26 +786,26 @@ erDiagram
 | `source_checksum` | `varchar(128)` | 是 | 来源校验和 |
 | `is_synthetic` | `boolean` | 否 | 是否合成数据 |
 
-- 唯一：`uq_approval_ref_vendor_uuid`、`uq_approval_ref_vendor_source (source_system, source_snapshot, source_record_id)`
-- 索引：`ix_approval_ref_vendor_normalized_name`、`ix_approval_ref_vendor_status`
+- 唯一：`uq_md_vendor_uuid`、`uq_md_vendor_source (source_system, source_snapshot, source_record_id)`
+- 索引：`ix_md_vendor_normalized_name`、`ix_md_vendor_status`
 
-#### `approval_ref_invoice`
+#### `md_invoice`
 
 | 字段 | 类型 | 空 | 说明 |
 |---|---|---|---|
 | `invoice_no` | `varchar(64)` | 否 | 发票号 |
-| `vendor_id` | `bigint` | 否 | → `approval_ref_vendor.id` |
+| `vendor_id` | `bigint` | 否 | → `md_vendor.id` |
 | `amount` | `numeric(18,2)` | 否 | 发票金额 |
 | `currency` | `varchar(8)` | 否 | 币种，默认 `CNY` |
 | `invoice_date` | `date` | 否 | 开票日期 |
 | `status` | `varchar(32)` | 否 | 有效 / 作废 / 已通过等 |
 | 来源列 | 同上 | — | `source_*`、`is_synthetic` |
 
-- 唯一：`uq_approval_ref_invoice_uuid`、`uq_approval_ref_invoice_source`
-- 索引：`ix_approval_ref_invoice_vendor_no (vendor_id, invoice_no)`、`ix_approval_ref_invoice_date`
-- 外键：`fk_approval_ref_invoice_vendor_id → approval_ref_vendor.id`
+- 唯一：`uq_md_invoice_uuid`、`uq_md_invoice_source`
+- 索引：`ix_md_invoice_vendor_no (vendor_id, invoice_no)`、`ix_md_invoice_date`
+- 外键：`fk_md_invoice_vendor_id → md_vendor.id`
 
-#### `approval_ref_budget`
+#### `md_budget`
 
 | 字段 | 类型 | 空 | 说明 |
 |---|---|---|---|
@@ -859,11 +817,11 @@ erDiagram
 | `status` | `smallint` | 否 | 0 生效 / 1 停用 |
 | `is_synthetic` | `boolean` | 否 | 是否合成数据 |
 
-- 唯一：`uq_approval_ref_budget_uuid`、`uq_approval_ref_budget_period (dept_id, period_code, version_no)`
-- 索引：`ix_approval_ref_budget_dept_period_status`
-- 外键：`fk_approval_ref_budget_dept_id → sys_dept.id`
+- 唯一：`uq_md_budget_uuid`、`uq_md_budget_period (dept_id, period_code, version_no)`
+- 索引：`ix_md_budget_dept_period_status`
+- 外键：`fk_md_budget_dept_id → sys_dept.id`
 
-#### `approval_ref_policy`
+#### `md_policy`
 
 | 字段 | 类型 | 空 | 说明 |
 |---|---|---|---|
@@ -878,20 +836,22 @@ erDiagram
 | `checksum` | `varchar(128)` | 否 | 内容校验和 |
 | `status` | `smallint` | 否 | 0 草稿 / 1 生效 / 2 停用 |
 
-- 唯一：`uq_approval_ref_policy_uuid`、`uq_approval_ref_policy_code (policy_code, version_no)`
-- 索引：`ix_approval_ref_policy_code_status`、`ix_approval_ref_policy_effective`
+- 唯一：`uq_md_policy_uuid`、`uq_md_policy_code (policy_code, version_no)`
+- 索引：`ix_md_policy_code_status`、`ix_md_policy_effective`
 
-### 3.6 Agent 表
+### 3.6 Agent 表（V39 改名 agent_*）
+
+> `agent_job → agent_job`、`agent_round → agent_round`；4 张未建表直接按 `agent_decision` / `agent_run` / `agent_call` / `agent_trace_event` 定义。
 
 已建 2 张（V6），用于 Agent 预审作业与节点轮次；4 张判定/运行/账本/审计表仅有设计，未建。
 
-#### `approval_job`（已建）
+#### `agent_job`（已建）
 
 | 字段 | 类型 | 空 | 说明 |
 |---|---|---|---|
-| `request_id` | `bigint` | 否 | → `order_header.id` |
-| `instance_id` | `bigint` | 否 | → `work_effort.id` |
-| `node_instance_id` | `bigint` | 否 | → `work_effort_node.id` |
+| `request_id` | `bigint` | 否 | → `单据头 ID（按 business_type 区分）` |
+| `instance_id` | `bigint` | 否 | → `workflow_instance.id` |
+| `node_instance_id` | `bigint` | 否 | → `workflow_node_instance.id` |
 | `request_revision_id` | `bigint` | 否 | 本次作业对应的单据修订 |
 | `idempotency_key` | `varchar(128)` | 否 | 提交幂等键，唯一 |
 | `status` | `varchar(32)` | 否 | `queued` / `running` / `completed` / `failed` |
@@ -901,21 +861,21 @@ erDiagram
 | `error_message` | `text` | 是 | 可诊断错误信息 |
 | `started_at` / `finished_at` | `timestamptz` | 是 | 作业起止时间 |
 
-#### `approval_agent_node_round`（已建）
+#### `agent_round`（已建）
 
 | 字段 | 类型 | 空 | 说明 |
 |---|---|---|---|
-| `instance_id` | `bigint` | 否 | → `work_effort.id` |
-| `node_instance_id` | `bigint` | 否 | → `work_effort_node.id` |
+| `instance_id` | `bigint` | 否 | → `workflow_instance.id` |
+| `node_instance_id` | `bigint` | 否 | → `workflow_node_instance.id` |
 | `profile_code` | `varchar(32)` | 否 | 节点 profile，默认 `PRE_REVIEW` |
-| `job_id` | `bigint` | 否 | → `approval_job.id`，唯一 |
+| `job_id` | `bigint` | 否 | → `agent_job.id`，唯一 |
 | `round_no` / `attempt_no` | `integer` | 否 | 轮次与尝试次数 |
 | `status` | `varchar(32)` | 否 | `QUEUED` / `RUNNING` / `SUCCEEDED` / `DEGRADED` / `FAILED` / `CANCELLED` |
 | `started_at` / `finished_at` | `timestamptz` | 是 | 轮次起止时间 |
 
 #### 未建 4 张
 
-`approval_decision`（判定与证据）、`approval_agent_run`（Agent 运行）、`approval_agent_call`（逐调用成本账本）、`approval_trace_event`（Trace 事件）。字段设计见本地参考文档；迁移落地前不得在代码中引用。
+`agent_decision`（判定与证据）、`agent_run`（Agent 运行）、`agent_call`（逐调用成本账本）、`agent_trace_event`（Trace 事件）。字段设计见本地参考文档；迁移落地前不得在代码中引用。
 
 ## 4 受控冗余
 
@@ -923,46 +883,46 @@ erDiagram
 
 | # | 表 | 列 | 依赖 | 原因 |
 |---|---|---|---|---|
-| 1 | `order_header` | `applicant_name` | `applicant_id` | 申请人改名不改历史单据 |
-| 2 | `order_header` | `dept_name` | `dept_id` | 部门改名/合并不改历史 |
-| 3 | `order_header` | `current_change_id`、`current_step`、`total_steps`、`current_approver_id` | 运行层 | 列表页不 join 运行层 |
-| 4 | `order_header` | `status` | `work_effort.current_state` | 列表过滤；与运行态双写，见 5.2 |
-| 5 | `order_header_change` | `total_amount` | `order_item.amount` | 提交后明细不可改，聚合一次算好 |
-| 6 | `order_item` | `amount` | `quantity × unit_price` | 金额按行落库，便于对账 |
-| 7 | `work_effort` | `flow_code`、`flow_version_no`、`flow_definition_snapshot` | `flow_version_id` | 版本锁定，发布新版本不影响在途单据 |
-| 8 | `work_effort` | `current_node_code`、`round_no` | 节点实例 | 待办列表直接展示 |
-| 9 | `work_effort_node` | `flow_version_id`、`flow_version_no`、`change_id` | `instance_id` | 单表过滤，避免两级 join |
-| 10 | `work_effort_node` | `node_code`、`node_type`、`node_name`、`node_order` | `node_definition_id` | 定义变更不改历史节点 |
-| 11 | `work_effort_party_assignment` | `instance_id`、`change_id`、`round_no` | `node_instance_id` | 待办按实例/修订直接过滤 |
-| 12 | `work_effort_party_assignment` | `assignee_name`、`assignee_snapshot` | `assignee_user_id` | 调岗、改名不改历史任务 |
-| 13 | `work_effort_status` | `instance_id`、`change_id` | `node_instance_id` / `task_id` | 审计流水按实例检索 |
-| 14 | `workflow_process` | `definition_snapshot` | `workflow_activity` / `workflow_transition` | 发布版本不可变 |
-| 15 | `workflow_process` | `start_node_code` | 节点定义 | 发起时少一次查询 |
+| 1 | `order_po_header / order_exp_header` | `applicant_name` | `applicant_id` | 申请人改名不改历史单据 |
+| 2 | `order_po_header / order_exp_header` | `dept_name` | `dept_id` | 部门改名/合并不改历史 |
+| 3 | `order_po_header / order_exp_header` | `current_revision_id`、`current_step`、`total_steps`、`current_approver_id` | 运行层 | 列表页不 join 运行层 |
+| 4 | `order_po_header / order_exp_header` | `status` | `workflow_instance.current_state` | 列表过滤；与运行态双写，见 5.2 |
+| 5 | `order_po_revision / order_exp_revision` | `total_amount` | `order_po_line / order_exp_line.amount` | 提交后明细不可改，聚合一次算好 |
+| 6 | `order_po_line / order_exp_line` | `amount` | `quantity × unit_price` | 金额按行落库，便于对账 |
+| 7 | `workflow_instance` | `flow_code`、`flow_version_no`、`flow_definition_snapshot` | `flow_version_id` | 版本锁定，发布新版本不影响在途单据 |
+| 8 | `workflow_instance` | `current_node_code`、`round_no` | 节点实例 | 待办列表直接展示 |
+| 9 | `workflow_node_instance` | `flow_version_id`、`flow_version_no`、`change_id` | `instance_id` | 单表过滤，避免两级 join |
+| 10 | `workflow_node_instance` | `node_code`、`node_type`、`node_name`、`node_order` | `node_definition_id` | 定义变更不改历史节点 |
+| 11 | `workflow_task` | `instance_id`、`change_id`、`round_no` | `node_instance_id` | 待办按实例/修订直接过滤 |
+| 12 | `workflow_task` | `assignee_name`、`assignee_snapshot` | `assignee_user_id` | 调岗、改名不改历史任务 |
+| 13 | `workflow_action` | `instance_id`、`change_id` | `node_instance_id` / `task_id` | 审计流水按实例检索 |
+| 14 | `workflow_version` | `definition_snapshot` | `workflow_version_node` / `workflow_transition` | 发布版本不可变 |
+| 15 | `workflow_version` | `start_node_code` | 节点定义 | 发起时少一次查询 |
 | 16 | `workflow_node_participant` | `flow_version_id` | `node_definition_id` | 按版本取规则 |
 | 17 | `sys_audit_log` | `actor_name` | `actor_id` | 用户删除后审计仍可读 |
 | 18 | 全局 | JSON 列 | — | 1NF 例外：不参与查询的扩展字段 |
 
 ## 5 已知缺口
 
-### 5.1 `work_effort_node` 唯一约束（V18 已补）
+### 5.1 `workflow_node_instance` 唯一约束（V18 已补）
 
-V18 之前只有 `uq_work_effort_node_uuid`，`(instance_id, node_code, round_no)` 没有唯一约束，重试或并发提交可能产生重复节点实例，`current_node_instance_id` 会指向不确定的一条。
+V18 之前只有 `uq_workflow_node_instance_uuid`，`(instance_id, node_code, round_no)` 没有唯一约束，重试或并发提交可能产生重复节点实例，`current_node_instance_id` 会指向不确定的一条。
 
-V18 已补 `uq_work_effort_node_instance_code_round (instance_id, node_code, round_no) where is_deleted = false`，并回填历史重复（保留 id 最小者、其余软删、实例指针回正）。同一迁移还补了流转与审批人规则两条自然键。
+V18 已补 `uq_workflow_node_instance_instance_code_round (instance_id, node_code, round_no) where is_deleted = false`，并回填历史重复（保留 id 最小者、其余软删、实例指针回正）。同一迁移还补了流转与审批人规则两条自然键。
 
 遗留：唯一索引只拦截"第二次写入"；命中冲突时 service 层应查回既有记录并幂等返回，而不是抛 500。该语义尚未落地，另行实施。
 
 ### 5.2 审批状态双写
 
-`order_header.status` 与 `work_effort.current_state` 由 `finishOrder()` 同时更新，数据库层没有一致性约束。权威值应明确为 `work_effort.current_state`，`order_header.status` 只作列表投影；若无法保证，至少加一条定时校验或启动自检。
+`order_po_header / order_exp_header.status` 与 `workflow_instance.current_state` 由 `finishOrder()` 同时更新，数据库层没有一致性约束。权威值应明确为 `workflow_instance.current_state`，`order_po_header / order_exp_header.status` 只作列表投影；若无法保证，至少加一条定时校验或启动自检。
 
 ### 5.3 逻辑引用未落外键
 
-`work_effort_party_assignment.decision_id`、`work_effort_status.agent_run_id` 指向尚未落地的判定/Agent 表（`approval_decision`、`approval_agent_run` 仍未建），当前只做逻辑引用，无外键。
+`workflow_task.decision_id`、`workflow_action.agent_run_id` 指向尚未落地的判定/Agent 表（`agent_decision`、`agent_run` 仍未建），当前只做逻辑引用，无外键。
 
 ### 5.4 可选引用删除策略不一致
 
-`order_header.current_change_id` 使用默认 `NO ACTION`，与"可选引用用 `SET NULL`"的约定不一致。删除修订前必须先把指针置空，否则会报错。
+`order_po_header / order_exp_header.current_change_id` 使用默认 `NO ACTION`，与"可选引用用 `SET NULL`"的约定不一致。删除修订前必须先把指针置空，否则会报错。
 
 ### 5.5 角色与部门启停（V25 已补，V27 补数据范围）
 
@@ -982,4 +942,4 @@ H2 测试库当前覆盖 31 张表，但不建外键，JSON 用 `json` 而非 `j
 
 ## 6 与 OFBiz 的关系
 
-表名复用 Apache OFBiz 实体名（`order_*`、`work_effort*`、`workflow_*`），字段按本项目裁剪，不照搬 `workEffortId`、`fromDate`、`*_enum_id` 等。参考实现为 Apache OFBiz `release11.04`，只借鉴实体命名与头体结构，不直接复用其表。
+表名最初复用 Apache OFBiz 实体名（`order_*`、`work_effort*`、`workflow_*`），V33–V40 已按模块重构为 `order_<docType>_<part>`、`workflow_*`、`md_*`、`agent_*`。字段按本项目裁剪，不照搬 `workEffortId`、`fromDate`、`*_enum_id` 等。参考实现为 Apache OFBiz `release11.04`，只借鉴实体命名与头体结构，不直接复用其表。
