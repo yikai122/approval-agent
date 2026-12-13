@@ -5,10 +5,10 @@
 | 文档 | 数据库设计（仓内规格） |
 | 版本 | v1.3 |
 | 日期 | 2026-12-13 |
-| 依据 | `spring/src/main/resources/db/migration` 中当前工作区的 V1–V30 |
+| 依据 | `spring/src/main/resources/db/migration` 中当前工作区的 V1–V32 |
 | 维护方式 | 表结构变更必须同时改本文件与迁移文件 |
 
-> 本文覆盖当前 V1–V30 已建的 35 张表，以及 4 张仅设计未建的 Agent 表。
+> 本文覆盖当前 V1–V32 已建的 35 张表，以及 4 张仅设计未建的 Agent 表。
 > 身份与权限层的字段扩展与新增表以 [permission.md](./design/permission.md) 为设计依据；本文件是字段级规格。
 > 表结构以本文与 Flyway 迁移为准；`docs/external/` 下的文档只作本地参考，不随仓库提交。
 
@@ -16,17 +16,16 @@
 
 ### 1.1 分层
 
-| 层 | 表 | 数量 | 职责 |
-|---|---|---|---|
-| 身份与权限 | `sys_user`、`sys_dept`、`sys_post`、`sys_role`、`sys_permission`、`sys_user_role`、`sys_user_post`、`sys_role_permission`、`sys_role_dept`、`sys_audit_log`、`sys_login_log`、`sys_password_history`、`sys_user_session` | 13 | 登录、组织、授权、数据范围与审计 |
-| 系统基础 | `sys_dict_type`、`sys_dict_data`、`sys_config` | 3 | 字典与参数；V26 已建，接入菜单与权限码 |
-| 单据 | `order_header`、`order_header_change`、`order_item` | 3 | 单据身份、修订内容与明细 |
-| 流程定义 | `workflow_package`、`workflow_process`、`workflow_activity`、`workflow_transition` | 4 | 流程模板、版本、节点顺序与流转 |
-| 节点库 | `workflow_node`、`workflow_node_participant` | 2 | 可跨流程复用的节点定义与办理人配置 |
-| 流程运行 | `work_effort`、`work_effort_node`、`work_effort_party_assignment`、`work_effort_status` | 4 | 谁在审什么、走到哪一步、发生过什么 |
-| Agent | `approval_job`、`approval_agent_node_round`（已建）；`approval_decision`、`approval_agent_run`、`approval_agent_call`、`approval_trace_event`（设计未建） | 6 | Agent 预审作业、判定、运行与审计 |
-| 参考数据 | `approval_ref_vendor`、`approval_ref_invoice`、`approval_ref_budget`、`approval_ref_policy` | 4 | 供应商、发票、预算、制度只读参考 |
-| 系统基础数据 | `sys_dict_type`、`sys_dict_data`、`sys_config`、`sys_post`、`sys_user_post` | 5 | 字典、参数、岗位与用户-岗位 |
+| 层 | 表 | 数量 | 归属模块 | 职责 |
+|---|---|---|---|---|
+| 身份与权限 | `sys_user`、`sys_dept`、`sys_post`、`sys_role`、`sys_permission`、`sys_user_role`、`sys_user_post`、`sys_role_permission`、`sys_role_dept`、`sys_login_log`、`sys_password_history`、`sys_user_session` | 12 | `identity` | 登录、组织、授权与数据范围 |
+| 基础数据 | `sys_audit_log`、`sys_dict_type`、`sys_dict_data`、`sys_config` | 4 | `platform` | 审计、字典与参数 |
+| 单据 | `order_header`、`order_header_change`、`order_item` | 3 | `order` | 单据身份、修订内容与明细 |
+| 流程定义 | `workflow_package`、`workflow_process`、`workflow_activity`、`workflow_transition` | 4 | `workflow` | 流程模板、版本、节点顺序与流转 |
+| 节点库 | `workflow_node`、`workflow_node_participant` | 2 | `workflow` | 可跨流程复用的节点定义与办理人配置 |
+| 流程运行 | `work_effort`、`work_effort_node`、`work_effort_party_assignment`、`work_effort_status` | 4 | `workflow` | 谁在审什么、走到哪一步、发生过什么 |
+| Agent | `approval_job`、`approval_agent_node_round`（已建）；`approval_decision`、`approval_agent_run`、`approval_agent_call`、`approval_trace_event`（设计未建） | 6 | `integration` | Agent 预审作业、判定、运行与审计 |
+| 参考数据 | `approval_ref_vendor`、`approval_ref_invoice`、`approval_ref_budget`、`approval_ref_policy` | 4 | `masterdata` | 供应商、发票、预算、制度只读参考 |
 
 ### 1.2 关系图
 
@@ -938,7 +937,7 @@ erDiagram
 | 13 | `work_effort_status` | `instance_id`、`change_id` | `node_instance_id` / `task_id` | 审计流水按实例检索 |
 | 14 | `workflow_process` | `definition_snapshot` | `workflow_activity` / `workflow_transition` | 发布版本不可变 |
 | 15 | `workflow_process` | `start_node_code` | 节点定义 | 发起时少一次查询 |
-| 16 | `workflow_participant` | `flow_version_id` | `node_definition_id` | 按版本取规则 |
+| 16 | `workflow_node_participant` | `flow_version_id` | `node_definition_id` | 按版本取规则 |
 | 17 | `sys_audit_log` | `actor_name` | `actor_id` | 用户删除后审计仍可读 |
 | 18 | 全局 | JSON 列 | — | 1NF 例外：不参与查询的扩展字段 |
 

@@ -10,6 +10,8 @@
 | 下游 | 流程定义管理接口、条件表达式求值、审批人解析改造、配置页 |
 
 > 本文回答“管理员怎么自定义流程、条件怎么配、审批人怎么选、版本怎么管”。表结构以 `docs/db-design.md` 为准；本文只新增两处列变更。借鉴来源与取舍见 [reference-implementations.md](./reference-implementations.md)。
+>
+> **时效说明**：本文写于节点库重构前，文中 `workflow_participant` 已在 V21 删除，审批人规则现落在 `workflow_node_participant`；以 [workflow-schema-refactor.md](./workflow-schema-refactor.md) 与 `db-design.md` 为准。
 
 ## 1 目的与边界
 

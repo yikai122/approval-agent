@@ -16,6 +16,21 @@
 | [2026-12-13-system.md](./2026-12-13-system.md) | 用户、组织、角色、权限与数据范围 | 2026-12-13 |
 | [2026-12-13-audit.md](./2026-12-13-audit.md) | 审计采集、查询、导出与保留 | 2026-12-13 |
 
+## 旧路径映射
+
+历史报告写于目录重组之前，文中路径按当时结构。对应关系：
+
+| 报告中的旧路径 | 现行位置 |
+|---|---|
+| `docs/auth-module-audit-2026-12-13.md` | `docs/audits/2026-12-13-auth.md` |
+| `docs/sys-audit-2026-12-13.md` | `docs/audits/2026-12-13-system.md` |
+| `docs/audit-module-audit-2026-12-13.md` | `docs/audits/2026-12-13-audit.md` |
+| `docs/audit-design.md` | `docs/design/audit.md` |
+| `docs/org-design.md` | `docs/design/org.md` |
+| `docs/permission-design.md` | `docs/design/permission.md` |
+| `docs/workflow-config-design.md` | `docs/design/workflow-definition.md` |
+| `docs/credential-policy.md` | 已并入 `docs/security.md` §3.4 |
+
 ## 维护规则
 
 1. 只追加，不改写历史结论。

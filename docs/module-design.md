@@ -3,7 +3,7 @@
 | 项目 | 内容 |
 |---|---|
 | 文档 | Spring 服务模块划分 |
-| 状态 | 骨架已建立，业务代码待迁移 |
+| 状态 | 生效（结构已定、实现待迁） |
 | 约束 | 单 Maven 模块、单部署单元，用包表达模块 |
 
 ## 1 目标结构
@@ -52,14 +52,16 @@ common ← platform ← identity ← workflow ← order ← integration
 
 模块与资源的归属：
 
-| 模块 | 表前缀 | URL 前缀 | 权限码前缀 |
+| 模块 | 表前缀/表名 | URL 前缀 | 权限码前缀 |
 |---|---|---|---|
-| identity | `sys_*` | `/api/auth`、`/api/users`、`/api/roles`、`/api/depts` | `system:user:*` 等 |
-| platform | `sys_dict_*`、`sys_config`、`sys_audit_log` | `/api/dict`、`/api/config`、`/api/audit` | `system:dict:*` 等 |
-| masterdata | `md_*` | `/api/masterdata` | `masterdata:*` |
-| workflow | `wf_*`、`wf_runtime_*` | `/api/workflows` | `workflow:*` |
+| identity | `sys_user*`、`sys_role*`、`sys_permission`、`sys_dept`、`sys_post`、`sys_user_role`、`sys_user_post`、`sys_role_permission`、`sys_role_dept`、`sys_login_log`、`sys_password_history`、`sys_user_session` | `/api/auth`、`/api/users`、`/api/roles`、`/api/depts` | `system:user:*` 等 |
+| platform | `sys_audit_log`、`sys_dict_*`、`sys_config` | `/api/dict`、`/api/config`、`/api/audit` | `system:dict:*` 等 |
+| masterdata | `approval_ref_*` | `/api/masterdata` | `masterdata:*` |
+| workflow | `workflow_*`、`work_effort_*` | `/api/workflows` | `workflow:*` |
 | order | `order_*` | `/api/orders` | `order:*` |
-| integration | `int_*`（可选） | `/api/integrations` | 内部调用 |
+| integration | `approval_job`、`approval_agent_*`、`approval_decision`、`approval_trace_event` | `/api/integrations` | 内部调用 |
+
+> 表名以 [db-design.md](./db-design.md) 与已执行迁移为准。若未来要改成 `md_*`、`wf_runtime_*` 等更清晰的前缀，必须先出迁移、再同步本文与 `db-design.md`，不能只改文档。
 
 ## 3 Spring Boot 约定
 

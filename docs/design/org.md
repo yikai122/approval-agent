@@ -68,16 +68,16 @@
 
 ## 4 角色与权限码
 
-四个角色，复用既有 `sys_permission.code`；权限码清单与资源树以 [permission.md](./permission.md) 4.2 为准，V29 统一后共 44 个。
+四个角色，复用既有 `sys_permission.code`；权限码清单与资源树以 [permission.md](./permission.md) 4.2 为准，V29 统一后共 45 个。
 
 | 角色编码 | 名称 | 说明 | 状态/数据范围 | 权限码 |
 |---|---|---|---|---|
-| `ADMIN` | 系统管理员 | 仅 `admin` 账号使用，不参与业务审批链 | `built_in = true`，`ALL` | 全部 44 个 |
+| `ADMIN` | 系统管理员 | 仅 `admin` 账号使用，不参与业务审批链 | `built_in = true`，`ALL` | 全部 45 个 |
 | `MANAGER` | 部门主管 | 处理本部门节点的审批任务 | 启用，`DEPT_AND_CHILD` | `approval:order:view`、`approval:order:approve`、`workflow:list` |
 | `FINANCE` | 财务人员 | 处理财务审批节点 | 启用，`ALL` | `approval:order:view`、`approval:order:approve`、`workflow:list` |
 | `STAFF` | 普通员工 | 发起单据、查看本人单据 | 启用，`SELF` | `approval:order:create`、`approval:order:view` |
 
-`ADMIN` 的权限码为 44 个全集，逐条清单见 [permission.md](./permission.md) 4.2；此处不再重复，避免两处清单漂移。
+`ADMIN` 的权限码为 45 个全集，逐条清单见 [permission.md](./permission.md) 4.2；此处不再重复，避免两处清单漂移。
 
 现有 `USER` 角色已由 V22 并入 `STAFF` 后删除，不再保留。
 
@@ -226,23 +226,24 @@ create schema public;
 8.  update order_header set current_change_id = null
 9.  order_header_change
 10. order_header
-11. workflow_participant
-12. workflow_transition
-13. workflow_activity
-14. workflow_process
-15. workflow_package
-16. approval_ref_invoice
-17. approval_ref_budget
-18. approval_ref_policy
-19. approval_ref_vendor
-20. sys_audit_log（可选，仅演示库）
-21. delete from sys_user_role
-22. delete from sys_role_permission
-23. update sys_user set dept_id = null
-24. delete from sys_user          -- 全清；`admin` 由 AdminInitializer 在下次启动重建
-25. delete from sys_role
-26. delete from sys_permission
-27. delete from sys_dept
+11. workflow_node_participant
+12. workflow_node
+13. workflow_transition
+14. workflow_activity
+15. workflow_process
+16. workflow_package
+17. approval_ref_invoice
+18. approval_ref_budget
+19. approval_ref_policy
+20. approval_ref_vendor
+21. sys_audit_log（可选，仅演示库）
+22. delete from sys_user_role
+23. delete from sys_role_permission
+24. update sys_user set dept_id = null
+25. delete from sys_user          -- 全清；`admin` 由 AdminInitializer 在下次启动重建
+26. delete from sys_role
+27. delete from sys_permission
+28. delete from sys_dept
 ```
 
 执行后重建顺序：`sys_dept`（种子）→ 启动创建 `admin` → 管理员创建用户并挂角色/岗位 → 回填 `sys_dept.manager_id` → 流程定义（种子）→ 参考数据（如需要）。
@@ -297,8 +298,8 @@ V22 已完成部门与角色种子；下表保留其落地记录。企业权限�
 
 1. 6 个部门的 `code`、`name`、`parent` 与第 3 节一致，`parent_id` 关系构成两级树且无环；V27 后 `ancestors`/`level` 回填正确。
 2. 种子重建后 6 个部门存在且 `manager_id` 为 `NULL`；管理员创建的示例账号，其 `dept_id`、`sys_user_role`、`sys_user_post` 绑定与 5.3 节一致；每部门最多 1 名 `MANAGER`。
-3. 4 个角色的权限码均在 [permission.md](./permission.md) 4.2 清单内，且每个权限码都能在 `sys_permission` 中查到；`ADMIN` 拥有全部 44 个。
+3. 4 个角色的权限码均在 [permission.md](./permission.md) 4.2 清单内，且每个权限码都能在 `sys_permission` 中查到；`ADMIN` 拥有全部 45 个。
 4. 采购申请与费用报销提交后，第一节点任务落在申请人所在部门的主管；第二节点落在 `FINANCE` 角色可用用户上。
 5. 部门无主管或部门停用时，节点阻断并记录原因，而不是静默回落管理员。
-6. 执行重置并重启后：Flyway 全量重跑成功，6 个部门、4 个角色、44 个权限码存在，`sys_user` 只有启动器创建的 `admin`，其余业务表为空。
+6. 执行重置并重启后：Flyway 全量重跑成功，6 个部门、4 个角色、45 个权限码存在，`sys_user` 只有启动器创建的 `admin`，其余业务表为空。
 7. 文档内相对链接可解析；与 `docs/db-design.md`、`docs/design/permission.md` 的冲突以"待实施项"标注，不静默改写既有表结构。

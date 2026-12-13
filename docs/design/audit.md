@@ -2,7 +2,7 @@
 
 > 适用范围：本仓库 `spring/` 的审计能力建设。
 > 约束来源：`docs/security.md`（审计最小字段、上线检查清单）、`docs/db-design.md`（`sys_audit_log` 表）、AGENTS.md（Flyway 只增不改、验证必须全绿）。
-> 状态：阶段 0 与阶段 1 已实施；阶段 2 的 CSV 导出已实施，保留清理按“不过度设计”改为运维重置脚本，外发 SPI 未做。本文保留设计论证与实现差异。
+> 状态：阶段 0 与阶段 1 已实施；阶段 2 的 CSV 导出已实施；保留清理的目标方案是定时任务（AUTH 180 / OPER 365），当前未实现，暂用运维重置脚本；外发 SPI 未做。本文保留设计论证与实现差异。
 > 权限码说明：本文写于 V24，使用 `system:audit:list`；企业权限基线 V29 起统一为 `system:auditlog:list`，历史表述保留不改。
 > 参考方式：与 `docs/design/reference-implementations.md` 同规格——只借设计思路，不复制源码。
 
@@ -163,7 +163,7 @@ public ApiResponse<Long> create(@Valid @RequestBody UserCreateRequest request) {
 
 ### 3.6 保留期
 
-`AUTH` 180 天、`OPER` 365 天。`@Scheduled` 每天凌晨删一批（单批 5000 条防长事务）；量再大再上分区表。
+`AUTH` 180 天、`OPER` 365 天。目标方案：`@Scheduled` 每天凌晨删一批（单批 5000 条防长事务）；量再大再上分区表。当前未实现，见第 9 节。
 
 ### 3.7 查询与权限
 
@@ -207,7 +207,7 @@ public ApiResponse<Long> create(@Valid @RequestBody UserCreateRequest request) {
 
 ### 阶段 2：部分落地
 
-9. 保留清理：不做定时任务；提供 `deploy/reset-audit-data.sql`，由 owner/DBA 全量清空重建（dev/排障用）；
+9. 保留清理（目标）：定时任务 AUTH 180 / OPER 365；当前未实现，排障与演示用 `deploy/reset-audit-data.sql` 全量清空重建；
 10. 导出 CSV：审计日志与登录日志各一个流式端点，独立权限码，导出动作写审计；
 11. `AuditSink` SPI 抽象（DB / 文件 / 未来 SIEM）：未做。
 

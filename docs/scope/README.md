@@ -27,14 +27,14 @@
 
 | 分册 | 覆盖能力域 | 对应模块 | 表前缀 | URL 前缀 |
 |---|---|---|---|---|
-| [scope-identity.md](./scope-identity.md) | 登录、认证因子、验证码锁定、会话、密码、账号生命周期、用户、组织、角色权限、最小权限、数据范围、岗位、登录日志视图、请求安全边界 | `identity` | `sys_*` | `/api/auth`、`/api/users`、`/api/roles`、`/api/depts` |
-| [scope-platform.md](./scope-platform.md) | 审计采集/查询/导出/保留、字典、参数、TraceId、调度与后台任务、通知与消息、时间与时区 | `platform` | `sys_dict_*`、`sys_config`、`sys_audit_log` | `/api/dict`、`/api/config`、`/api/audit` |
-| [scope-masterdata.md](./scope-masterdata.md) | 供应商、预算、政策、发票的引用、校验、同步、变更审计与数据质量 | `masterdata` | `md_*` | `/api/masterdata` |
-| [scope-workflow.md](./scope-workflow.md) | 流程定义与版本、节点与参与者、条件与路由、审批人解析、运行态、终态、并发幂等、审计轨迹 | `workflow` | `wf_*`、`wf_runtime_*` | `/api/workflows` |
+| [scope-identity.md](./scope-identity.md) | 登录、认证因子、验证码锁定、会话、密码、账号生命周期、用户、组织、角色权限、最小权限、数据范围、岗位、登录日志视图、请求安全边界 | `identity` | `sys_user*`、`sys_role*`、`sys_permission`、`sys_dept`、`sys_post` 及关联表、`sys_login_log`、`sys_password_history`、`sys_user_session` | `/api/auth`、`/api/users`、`/api/roles`、`/api/depts` |
+| [scope-platform.md](./scope-platform.md) | 审计采集/查询/导出/保留、字典、参数、TraceId、调度与后台任务、通知与消息、时间与时区 | `platform` | `sys_audit_log`、`sys_dict_*`、`sys_config` | `/api/dict`、`/api/config`、`/api/audit` |
+| [scope-masterdata.md](./scope-masterdata.md) | 供应商、预算、政策、发票的引用、校验、同步、变更审计与数据质量 | `masterdata` | `approval_ref_*` | `/api/masterdata` |
+| [scope-workflow.md](./scope-workflow.md) | 流程定义与版本、节点与参与者、条件与路由、审批人解析、运行态、终态、并发幂等、审计轨迹 | `workflow` | `workflow_*`、`work_effort_*` | `/api/workflows` |
 | [scope-order.md](./scope-order.md) | 单据类型、头体金额、草稿提交修订、单号状态、参考数据、预审、可见性、附件、单据审计与时间线 | `order` | `order_*` | `/api/orders` |
-| [scope-integration.md](./scope-integration.md) | Agent 调用、回调写回、重试幂等、超时降级、鉴权、可观测、上下文与编排、评测与成本 | `integration` | `int_*`（可选） | `/api/integrations` |
+| [scope-integration.md](./scope-integration.md) | Agent 调用、回调写回、重试幂等、超时降级、鉴权、可观测、上下文与编排、评测与成本 | `integration` | `approval_job`、`approval_agent_*`、`approval_decision`、`approval_trace_event` | `/api/integrations` |
 
-`common` 是内核契约、`bootstrap` 是启动装配，两者不承载业务能力，不单独立册。
+`common` 是内核契约，主类在根包；两者不承载业务能力，不单独立册。表名以 [db-design.md](../db-design.md) 与已执行迁移为准。
 
 ## 3 册间边界
 

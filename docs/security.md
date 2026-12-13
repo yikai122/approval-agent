@@ -107,10 +107,10 @@ Nginx (443)
 
 Spring Security + **服务端 Session**（不引入 JWT）。
 
-- 会话上下文默认用 Spring Session JDBC 持久化（V28 目标）；多实例或需要重启不掉线时可切换 Redis。
-- `sys_user_session` 保存可查询的会话元数据（IP、UA、登录/过期/吊销时间），与 Spring Session 的上下文表并存。
-- 单实例也使用同一套表，避免重启后“在线会话”列表失真；不再把本地 `SessionRegistry` 当作唯一会话来源。
-- 登录态 = `JSESSIONID` Cookie，`HttpOnly; Secure; SameSite=Lax`。
+- 当前实现：Spring Security 服务端会话 + `SessionRegistry`；会话元数据写 `sys_user_session`（IP、UA、登录/过期/吊销时间）。
+- 目标（V28）：Spring Session JDBC 持久化，多实例或重启不掉线；当前**未引入**。
+- 单实例也维护同一份元数据，避免“在线会话”列表失真。
+- 登录态 = `APPROVAL_SESSION` Cookie（不使用默认 `JSESSIONID`），`HttpOnly; Secure; SameSite=Lax`。
 
 ### 3.2 必配项
 
@@ -194,7 +194,7 @@ http
 
 - 每次密码登录写 `sys_login_log`：成功/失败、账号、用户 ID（可空）、IP、UA、原因、时间。
 - 失败原因只写可读短语，不写密码、token、Cookie。
-- 保留策略：本期不做定时清理/归档；测试与排障需要重置时，由 owner/DBA 执行 `deploy/reset-audit-data.sql` 全量清空重建。生产保留期在上线前单独定稿。
+- 保留策略：目标为认证类 180 天、操作类 365 天，由定时任务清理（见 [scope-platform.md](./scope/scope-platform.md) 3.4）；当前**未实现**，测试与排障需要重置时由 owner/DBA 执行 `deploy/reset-audit-data.sql` 全量清空重建。
 
 ### 3.7 权限变更与会话失效
 
